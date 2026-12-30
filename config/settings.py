@@ -10,22 +10,39 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+load_dotenv(BASE_DIR / ".env", interpolate=False)
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+DEBUG = os.getenv("DEBUG", "False").strip().lower() in {"true", "1", "yes"}
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+if not SECRET_KEY or SECRET_KEY == "replace-me-with-a-secure-random-key":
+    raise ImproperlyConfigured("Set a unique SECRET_KEY in the environment or .env.")
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-ieb^usmifimy_^wv4dnld_)wyc1+3(@8pn6a%#30au@_f27v4^'
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host.strip()
+]
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")
+SUPABASE_ASSETS_BUCKET = os.getenv("SUPABASE_ASSETS_BUCKET", "assets")
+SUPABASE_EVIDENCE_BUCKET = os.getenv("SUPABASE_EVIDENCE_BUCKET", "evidence")
 
-ALLOWED_HOSTS = []
+# Older copies of .env.example included non-empty placeholders.
+if SUPABASE_URL == "https://<dev-or-prod-project-ref>.supabase.co":
+    SUPABASE_URL = ""
+if SUPABASE_SECRET_KEY == "sb_secret_xxxxxxxxxxxx":
+    SUPABASE_SECRET_KEY = ""
 
 
 # Application definition
@@ -123,6 +140,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 
 

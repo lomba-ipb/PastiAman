@@ -31,16 +31,53 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    pip install -r requirements.txt
    ```
 
-4. Jalankan migrasi basis data:
+   Salin `.env.example` ke `.env` di samping `manage.py`. Buat kunci unik
+   dengan perintah berikut dan isi `SECRET_KEY` di dalam tanda petik tunggal.
+
+   ```bash
+   python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+   ```
+
+   Kosongkan `SUPABASE_URL` untuk memakai gambar lokal. Untuk Supabase,
+   unggah semua WebP dari `static/images/home/` ke folder `home/` di bucket
+   publik `assets`, lalu isi `SUPABASE_URL` dengan URL proyek tanpa garis
+   miring di akhir. Gambar publik dapat dimuat tanpa `SUPABASE_SECRET_KEY`.
+   Simpan foto transaksi di bucket privat `evidence`.
+
+   Variabel lingkungan server diprioritaskan atas `.env`. Gunakan proyek
+   pengembangan untuk lokal dan Preview, serta proyek produksi untuk
+   Production. Di produksi, atur `DEBUG=False`, `SECRET_KEY` khusus produksi,
+   dan `ALLOWED_HOSTS` berisi nama host yang dipisahkan koma.
+
+4. Unduh [Tailwind CSS CLI v4.3.5](https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5)
+   untuk sistem operasi dan arsitektur kamu. Simpan di direktori proyek dengan
+   nama `tailwindcss.exe` di Windows atau `tailwindcss` di macOS/Linux. Di
+   macOS/Linux, jalankan `chmod +x ./tailwindcss` setelah mengunduhnya.
+   Buat stylesheet halaman utama dengan perintah berikut:
+
+   ```bash
+   ./tailwindcss --input styles/home.css --output static/css/home-tailwind.css --minify
+   ```
+
+   Tambahkan `--watch` untuk membangun ulang stylesheet saat template atau
+   `styles/home.css` berubah.
+
+5. Jalankan migrasi basis data:
 
    ```bash
    python manage.py migrate
    ```
 
-5. Jalankan server pengembangan:
+6. Jalankan server pengembangan:
 
    ```bash
    python manage.py runserver
    ```
 
-6. Buka <http://127.0.0.1:8000> di browser.
+7. Buka <http://127.0.0.1:8000> di browser.
+
+## Deployment
+
+The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
+to generate the homepage stylesheet before Vercel runs Django's `collectstatic`.
+For other hosts, run the Tailwind command in step 4 before `collectstatic`.
