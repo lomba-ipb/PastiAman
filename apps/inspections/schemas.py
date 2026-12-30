@@ -71,3 +71,17 @@ class VisualInspectionResult(ShoeViewReport):
     missing_regions: list[ShoeRegion]
     partial_regions: list[ShoeRegion]
     unclear_regions: list[ShoeRegion]
+
+
+class DefectCloseupReport(_InspectionOutput):
+    item_visible: bool
+    detail_clear: bool
+    observation: str = Field(min_length=1, max_length=500)
+    defects: list[DefectObservation] = Field(max_length=5)
+
+
+class DefectCloseupResult(DefectCloseupReport):
+    """Sufficiency applies only to the photographed detail."""
+
+    detail_sufficient: bool
+    retake_reason: Literal["ITEM_NOT_VISIBLE", "UNCLEAR_VIEW", "POSSIBLE_BLUR"] | None

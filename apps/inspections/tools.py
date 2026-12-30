@@ -1,13 +1,16 @@
 from collections.abc import Iterable
 
 from PIL import Image
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from apps.evidence.angles import REQUIRED_ANGLES, SHOE_REGIONS
 from integrations import gemini
 
 from . import prompts, quality
-from .schemas import CoverageResult, ImageQualityResult, RetakeReason, ShoeViewReport, VisualInspectionResult
+from .schemas import (
+    CoverageResult, DefectCloseupReport, DefectCloseupResult, ImageQualityResult,
+    RetakeReason, ShoeViewReport, VisualInspectionResult,
+)
 
 
 def check_photo_coverage(category: str, angles: Iterable[str]) -> CoverageResult:
@@ -87,23 +90,29 @@ def _view_retake_reason(
     return None
 
 
-def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -> VisualInspectionResult:
-    """Check the requested view and visible defects in one authorized presell photo."""
-    if category != "shoes" or expected_angle not in SHOE_REGIONS:
-        raise ValueError("Unsupported category or photo angle")
+def _request_photo_report[Report: BaseModel](
+    image_bytes: bytes, instruction: str, report_type: type[Report]
+) -> tuple[Report, ImageQualityResult]:
     image_quality = check_image_quality(image_bytes)
     if not image_quality.is_usable:
         raise ValueError("Photo requires replacement")
 
     # The quality check has verified the input is a still JPEG or PNG.
     mime_type = "image/jpeg" if image_bytes.startswith(b"\xff\xd8") else "image/png"
-    required = SHOE_REGIONS[expected_angle]
-    instruction = prompts.SHOE_VIEW.format(angle=expected_angle, regions=", ".join(required))
-    raw = gemini.request_image_json(image_bytes, mime_type, instruction, ShoeViewReport.model_json_schema())
+    raw = gemini.request_image_json(image_bytes, mime_type, instruction, report_type.model_json_schema())
     try:
-        report = ShoeViewReport.model_validate_json(raw)
+        return report_type.model_validate_json(raw), image_quality
     except ValidationError:
         raise gemini.InvalidGeminiResponse("Invalid photo inspection output") from None
+
+
+def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -> VisualInspectionResult:
+    """Check the requested view and visible defects in one authorized presell photo."""
+    if category != "shoes" or expected_angle not in SHOE_REGIONS:
+        raise ValueError("Unsupported category or photo angle")
+    required = SHOE_REGIONS[expected_angle]
+    instruction = prompts.SHOE_VIEW.format(angle=expected_angle, regions=", ".join(required))
+    report, image_quality = _request_photo_report(image_bytes, instruction, ShoeViewReport)
 
     statuses = {entry.region: entry.status for entry in report.regions}
     if len(statuses) != len(report.regions) or statuses.keys() != set(required):
@@ -133,4 +142,30 @@ def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -
         missing_regions=missing,
         partial_regions=partial,
         unclear_regions=unclear,
+    )
+
+
+def inspect_defect_closeup(category: str, image_bytes: bytes) -> DefectCloseupResult:
+    """Inspect one authorized presell detail independently of guided coverage."""
+    if category != "shoes":
+        raise ValueError("Unsupported item category")
+    report, image_quality = _request_photo_report(image_bytes, prompts.SHOE_CLOSEUP, DefectCloseupReport)
+    if report.detail_clear and not report.item_visible:
+        raise gemini.InvalidGeminiResponse("Clear detail reported for an absent shoe")
+    if report.defects and not report.detail_clear:
+        raise gemini.InvalidGeminiResponse("Defects reported without a clear detail")
+
+    reason = None
+    if not report.item_visible:
+        reason = "ITEM_NOT_VISIBLE"
+    elif not report.detail_clear:
+        reason = "UNCLEAR_VIEW"
+    elif "POSSIBLE_BLUR" in image_quality.issues:
+        reason = "POSSIBLE_BLUR"
+
+    return DefectCloseupResult(
+        **report.model_dump(exclude={"defects"}),
+        defects=report.defects if reason is None else [],
+        detail_sufficient=reason is None,
+        retake_reason=reason,
     )

@@ -129,6 +129,19 @@ review. Check `evidence_sufficient` first. An insufficient view requires a retak
 and must have an empty `defects` list. On a sufficient view, an empty list means
 no defect was reported in that photo. It says nothing about unseen areas.
 
+### Optional defect close-ups
+
+Call `inspect_defect_closeup("shoes", image_bytes)` from `apps.inspections.tools`
+for an authorized presell detail photo. A crop can show a tear or a detached
+sole without showing the whole shoe. Close-ups never count toward the six
+required views. A failed guided view does not trigger a second request.
+
+Check `detail_sufficient` before reviewing `defects`. A clear detail can have
+zero to five findings. A retake returns no findings and a `retake_reason` of
+`ITEM_NOT_VISIBLE`, `UNCLEAR_VIEW` or `POSSIBLE_BLUR`. The same local image
+limits, blur threshold and provider error handling apply to both modes.
+Run `python manage.py test apps.inspections.test_closeup` for the offline tests.
+
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
