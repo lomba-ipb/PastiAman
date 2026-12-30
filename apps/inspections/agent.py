@@ -1,4 +1,4 @@
-"""Plan or execute one presell action from authorized evidence."""
+"""Plan, execute and summarize presell inspections from authorized evidence."""
 
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
@@ -14,7 +14,7 @@ from . import tools
 from .schemas import (
     DefectCloseupResult, InspectionFailure, InspectionPhoto, InspectionResult, InspectionStep,
     PendingRetry, PhotoRejection, PhotoRetake, PresellPlan, PresellProgress,
-    StepExecutionResult, VisualInspectionResult,
+    PresellSummary, StepExecutionResult, SummaryFailure, SummaryFinding, ViewSummary, VisualInspectionResult,
 )
 
 PriorResults = Mapping[str, InspectionResult | gemini.GeminiError]
@@ -290,3 +290,53 @@ def update_presell_evidence(
     )
     plan_presell_progress(revised)
     return revised
+
+
+def build_presell_summary(progress: PresellProgress) -> PresellSummary:
+    """Summarize one authorized revision using only its current validated results."""
+    plan = plan_presell_progress(progress)
+    photos = {p.evidence_id: p for p in progress.photos}
+    if photos.keys() & progress.retired_ids:
+        raise ValueError("Retired evidence cannot be active")
+
+    guided = {}
+    closeups = []
+    for key, photo in photos.items():
+        result = progress.results.get(key)
+        reason = None
+        if result is None:
+            status = "PENDING"
+        elif isinstance(result, InspectionFailure):
+            status = "RETRY_PENDING" if progress.retry else "FAILED"
+        else:
+            reason = result.retake_reason
+            status = "RETAKE_REQUIRED" if reason else "SUFFICIENT"
+        visual = result if isinstance(result, VisualInspectionResult) else None
+        view = ViewSummary(
+            angle=photo.angle, evidence_id=key, status=status, retake_reason=reason,
+            finding_count=len(plan.defects_by_evidence.get(key, ())),
+            missing_regions=tuple(visual.missing_regions) if visual else (),
+            partial_regions=tuple(visual.partial_regions) if visual else (),
+            unclear_regions=tuple(visual.unclear_regions) if visual else (),
+        )
+        if photo.angle is None:
+            closeups.append(view)
+        else:
+            guided[photo.angle] = view
+
+    for angle in plan.missing_angles:
+        guided[angle] = ViewSummary(angle=angle, evidence_id=None, status="MISSING")
+    return PresellSummary(
+        deal_id=progress.deal_id, revision_id=progress.revision_id, category=progress.category,
+        status=plan.status, required_views=plan.required_views, sufficient_views=plan.sufficient_views,
+        missing_angles=plan.missing_angles, retakes=plan.retakes, retry=progress.retry,
+        views=tuple(guided[a] for a in REQUIRED_ANGLES[progress.category]), closeups=tuple(closeups),
+        findings=tuple(
+            SummaryFinding(**photos[key].model_dump(), **defect.model_dump())
+            for key, defects in plan.defects_by_evidence.items() for defect in defects
+        ),
+        failures=() if progress.retry else tuple(
+            SummaryFailure(**photos[key].model_dump(), error_code=progress.results[key].error_code)
+            for key in plan.failed_evidence_ids
+        ),
+    )

@@ -126,8 +126,11 @@ class PhotoRetake(InspectionPhoto):
     reason: RetakeReason | LocalRejectionReason
 
 
+PresellStatus = Literal["PENDING", "IN_PROGRESS", "RETRY_PENDING", "NEEDS_EVIDENCE", "READY_FOR_REVIEW", "FAILED"]
+
+
 class PresellPlan(_InspectionOutput):
-    status: Literal["PENDING", "IN_PROGRESS", "RETRY_PENDING", "NEEDS_EVIDENCE", "READY_FOR_REVIEW", "FAILED"]
+    status: PresellStatus
     next_action: Literal["INSPECT_VIEW", "INSPECT_CLOSEUP", "REQUEST_VIEW", "READY_FOR_REVIEW"] | None
     target_evidence_id: str | None = None
     target_angle: ShoeAngle | None = None
@@ -184,3 +187,53 @@ class PresellProgress(_InspectionOutput):
     steps: tuple[InspectionStep, ...] = ()
     retry: PendingRetry | None = None
     retired_ids: frozenset[str] = frozenset()
+
+
+class ViewSummary(_InspectionOutput):
+    angle: ShoeAngle | None
+    evidence_id: str | None
+    status: Literal["MISSING", "PENDING", "SUFFICIENT", "RETAKE_REQUIRED", "RETRY_PENDING", "FAILED"]
+    retake_reason: RetakeReason | LocalRejectionReason | None = None
+    finding_count: int = 0
+    missing_regions: tuple[ShoeRegion, ...] = ()
+    partial_regions: tuple[ShoeRegion, ...] = ()
+    unclear_regions: tuple[ShoeRegion, ...] = ()
+
+
+class SummaryFinding(InspectionPhoto, DefectObservation):
+    """One observation from one active photo. Multiple photos can show the same defect."""
+
+
+class SummaryFailure(InspectionPhoto):
+    error_code: FailureCode
+
+
+class PresellSummary(_InspectionOutput):
+    deal_id: str
+    revision_id: str
+    category: Literal["shoes"]
+    status: PresellStatus
+    required_views: int
+    sufficient_views: int
+    missing_angles: tuple[ShoeAngle, ...]
+    views: tuple[ViewSummary, ...]
+    closeups: tuple[ViewSummary, ...]
+    retakes: tuple[PhotoRetake, ...]
+    findings: tuple[SummaryFinding, ...]
+    failures: tuple[SummaryFailure, ...]
+    retry: PendingRetry | None
+
+    @computed_field
+    @property
+    def ready_for_review(self) -> bool:
+        return self.status == "READY_FOR_REVIEW"
+
+    @computed_field
+    @property
+    def finding_count(self) -> int:
+        return len(self.findings)
+
+    @computed_field
+    @property
+    def uncertain_count(self) -> int:
+        return sum(f.visibility == "UNCERTAIN" for f in self.findings)

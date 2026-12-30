@@ -210,6 +210,20 @@ active set. Keep IDs only for unchanged originals. Retain the old checkpoint
 for prior findings. The new checkpoint keeps step history and drops superseded
 assessments. Run `python manage.py test apps.inspections.test_progress` offline.
 
+### Presell inspection summary
+
+Call `apps.inspections.agent.build_presell_summary(progress)` with a trusted
+checkpoint for one authorized revision. Use `summary.model_dump_json()` to
+serialize it. The builder reads active results without fetching photos,
+calling Gemini or changing progress. Guided views follow capture order.
+Optional close-ups appear separately. Pending retries appear in `retry` and
+terminal errors in `failures`.
+
+Each finding links one observation to its photo. Several photos may show
+the same defect. An empty list makes no claim about unseen areas.
+`ready_for_review` leaves approval to the participants.
+Run `python manage.py test apps.inspections.test_summary` for offline examples.
+
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
