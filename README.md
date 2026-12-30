@@ -4,7 +4,7 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
 
 ## Prasyarat
 
-- Python 3
+- Python 3.12+
 
 ## Cara Menjalankan
 
@@ -78,6 +78,18 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    Dengan `DEBUG=True` di komputer yang menjalankan server, klik **Masuk** untuk
    melihat data contoh di `/beranda/` tanpa membuat sesi login. Di luar pratinjau
    lokal ini, pengunjung tanpa sesi akan kembali ke landing page.
+
+## Photo quality checks
+
+Install the pinned requirements above to include Pillow. Run
+`python manage.py test apps.inspections.test_quality` to test with images generated
+in memory. No photo files, storage credentials or Gemini key are required.
+
+`check_image_quality(image_bytes)` accepts still JPEG and PNG files up to 10 MiB
+and 20 megapixels. Unreadable, unsupported or oversized images and photos with a
+short side below 480 px require replacement. Exposure and low edge detail only
+flag otherwise usable photos for review. These thresholds are provisional until
+tested on real shoe photos.
 
 ## Deployment
 
