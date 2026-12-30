@@ -24,5 +24,7 @@ curl --fail --silent --show-error --location --retry 3 --output "$tailwind_cli" 
 printf '%s  %s\n' "$tailwind_sha256" "$tailwind_cli" | sha256sum --check
 chmod +x "$tailwind_cli"
 
-"$tailwind_cli" --input styles/landing.css --output static/css/landing-tailwind.css --minify
-test -s static/css/landing-tailwind.css
+for page in landing homepage; do
+    "$tailwind_cli" --input "styles/$page.css" --output "static/css/$page-tailwind.css" --minify
+    test -s "static/css/$page-tailwind.css"
+done

@@ -1,0 +1,27 @@
+{% load static %}
+<section id="transaksi" class="pt-11 pb-[54px] max-phone:pt-[30px] max-phone:pb-7" aria-labelledby="transactions-title">
+    <div class="mb-[26px] flex min-h-12 flex-wrap items-center justify-between gap-y-4 max-phone:mb-[18px]">
+        <h2 id="transactions-title" class="text-4xl/[44px] font-bold tracking-[-1.25px]
+                   max-tablet:text-[26px]/8 max-tablet:tracking-[-.95px]">Transaksi saya</h2>
+        <button disabled class="flex items-center gap-[5px] text-sm font-semibold text-brand tablet:hidden">
+            <img src="{% static 'images/homepage/mobile-history.svg' %}" alt="">Riwayat
+        </button>
+        {% if transactions %}
+            <div role="group" aria-label="Filter peran" class="flex gap-2.5 max-tablet:w-full max-tablet:gap-2" data-filters hidden>
+                {% for role, label, count in filters %}
+                    <button type="button" class="role-filter" data-filter="{{ role }}"
+                            aria-pressed="{{ forloop.first|yesno:'true,false' }}" {% if not count %}disabled{% endif %}>
+                        {{ label }} <span>{{ count }}</span>
+                    </button>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+    <ul class="grid grid-cols-3 gap-6 max-laptop:grid-cols-2 max-phone:grid-cols-1 max-phone:gap-3" aria-live="polite">
+        {% for item in transactions %}
+            {% include "core/homepage_transaction_card.html" %}
+        {% empty %}
+            <li class="col-span-full text-muted">Belum ada transaksi.</li>
+        {% endfor %}
+    </ul>
+</section>

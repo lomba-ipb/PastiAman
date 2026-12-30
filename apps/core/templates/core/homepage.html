@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load static %}
+{% block lang %}id{% endblock %}
+{% block title %}Beranda — PastiAman{% endblock %}
+{% block extra_head %}
+<link rel="icon" href="{% static 'images/landing/monogram.svg' %}">
+<link rel="stylesheet" href="{% static 'css/homepage-tailwind.css' %}">
+{% endblock %}
+{% block content %}
+{% include "core/homepage_nav.html" %}
+<main class="home-container">
+    {% include "core/homepage_hero.html" %}
+    {% include "core/homepage_transactions.html" %}
+</main>
+{% include "core/homepage_footer.html" %}
+{% endblock %}
+{% block extra_scripts %}<script src="{% static 'js/homepage.js' %}"></script>{% endblock %}

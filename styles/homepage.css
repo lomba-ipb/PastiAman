@@ -1,0 +1,74 @@
+@import "tailwindcss" source(none);
+@import "./theme.css";
+@source "../apps/core/templates/core/homepage*.html";
+
+@theme {
+    --color-muted: #42556f;
+}
+
+@layer base {
+    a:hover { @apply text-brand; }
+    button:enabled { @apply cursor-pointer; }
+}
+
+@layer components {
+    .home-container { @apply mx-auto w-[min(90%,1248px)] max-laptop:w-[92%] max-phone:w-[calc(100%-40px)] max-[361px]:w-[calc(100%-28px)]; }
+
+    .home-banner {
+        @apply mt-[30px] flex min-h-[302px] flex-col justify-center rounded-[26px] px-[54px] py-8;
+        background:
+            linear-gradient(90deg, #eff7fffc, #eff7ffd6 29%, #eff7ff52 52%, transparent 72%),
+            #eaf5ff url("../images/homepage/hero.webp") center / cover no-repeat;
+
+        @variant max-laptop {
+            @apply min-h-[260px] px-8;
+            background-position: center, 65% center;
+        }
+
+        @variant max-tablet {
+            @apply mt-1 px-5;
+        }
+
+        @variant max-phone {
+            @apply relative isolate min-h-[230px] overflow-hidden rounded-[22px] py-6;
+            background: #eaf5ff;
+
+            &::before {
+                content: "";
+                @apply absolute -top-[11px] -z-10 h-[184px] w-[172%] max-w-[640px];
+                right: max(-23%, -80px);
+                background:
+                    linear-gradient(transparent 70%, #eaf5ff),
+                    linear-gradient(90deg, #eaf5ff 0%, #eaf5fffa 49%, #eaf5ffc9 58%, transparent 67.8%),
+                    url("../images/homepage/hero.webp") center / cover no-repeat;
+            }
+        }
+    }
+
+    .home-action {
+        @apply flex min-h-[52px] items-center justify-center gap-[9px] rounded-[14px] px-[22px]
+            text-[17px] font-bold tracking-[-.25px]
+            max-tablet:px-3 max-tablet:text-[15px] max-phone:min-h-[47px] max-phone:flex-1
+            max-phone:gap-2 max-phone:px-0 max-[361px]:gap-1 max-[361px]:text-[13px];
+    }
+
+    .role-filter {
+        @apply flex min-h-11 items-center justify-center gap-2 rounded-full px-[17px] font-semibold
+            tracking-[-.15px] text-muted inset-ring inset-ring-[#d9e2ef] enabled:hover:inset-ring-brand
+            disabled:opacity-60 aria-pressed:bg-brand aria-pressed:text-white aria-pressed:inset-ring-0
+            max-tablet:min-h-10 max-tablet:grow max-tablet:gap-[7px] max-tablet:px-1 max-tablet:text-sm
+            max-[361px]:gap-1 max-[361px]:text-[13px];
+
+        span { @apply grid size-[22px] place-items-center rounded-full bg-[#eef2f8] text-[13px] font-bold max-tablet:size-5 max-tablet:text-xs; }
+        &[aria-pressed="true"] span { @apply bg-white/20; }
+    }
+
+    .transaction-status {
+        @apply inline-flex min-h-7 items-center gap-[7px] rounded-full bg-[#eff2f7] px-2.5
+            font-semibold text-[#475973] before:size-[7px] before:rounded-full before:bg-[#738198]
+            max-phone:min-h-[22px] max-phone:gap-[5px] max-phone:px-2 max-phone:text-xs max-phone:before:size-1.5;
+
+        &[data-state="waiting"] { @apply bg-[#fff4db] text-[#904e02] before:bg-[#e99514]; }
+        &[data-state="shipping"] { @apply bg-[#eaf2ff] text-[#124cbd] before:bg-brand; }
+    }
+}

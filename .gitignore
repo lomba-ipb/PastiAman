@@ -8,6 +8,7 @@ db.sqlite3
 db.sqlite3-journal
 /staticfiles/
 /static/css/landing-tailwind.css
+/static/css/homepage-tailwind.css
 /tailwindcss
 /tailwindcss.exe
 /media/

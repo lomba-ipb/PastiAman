@@ -16,9 +16,11 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path
-from django.views.generic import TemplateView
+
+from apps.core.views import homepage, landing
 
 urlpatterns = [
-    path('', TemplateView.as_view(template_name='core/landing.html'), name='landing'),
+    path('', landing, name='landing'),
+    path('beranda/', homepage, name='homepage'),
     path('admin/', admin.site.urls),
 ]

@@ -1,7 +1,9 @@
 from html.parser import HTMLParser
+from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.templatetags.static import static
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 
@@ -92,3 +94,85 @@ class LandingPageTests(SimpleTestCase):
         self.assertContains(response, f'<link rel="icon" href="{favicon}">', html=True)
         self.assertNotContains(response, "private-test-key")
         self.assertNotContains(response, "/object/public/evidence/")
+
+
+class HomepageTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user(username="member")
+
+    @override_settings(DEBUG=True)
+    def test_local_masuk_opens_example_homepage_without_login(self):
+        landing = self.client.get(reverse("landing"))
+        self.assertContains(landing, '<a href="/beranda/">Masuk</a>', html=True)
+        response = self.client.get(reverse("homepage"))
+        self.assertContains(response, "Rani")
+        self.assertContains(response, "Nike Air Force 1")
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+    @override_settings(DEBUG=True)
+    def test_remote_visitor_cannot_use_local_preview(self):
+        remote = {"REMOTE_ADDR": "192.0.2.1"}
+        landing = self.client.get(reverse("landing"), **remote)
+        self.assertNotContains(landing, 'href="/beranda/"')
+        self.assertRedirects(self.client.get(reverse("homepage"), **remote), reverse("landing"))
+
+    @override_settings(DEBUG=False)
+    def test_anonymous_users_return_to_landing(self):
+        self.assertNotContains(self.client.get(reverse("landing")), 'href="/beranda/"')
+        self.assertRedirects(self.client.get(reverse("homepage")), reverse("landing"))
+
+    def test_member_gets_homepage_with_placeholder_profile(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("homepage"))
+        self.assertTemplateUsed(response, "core/homepage.html")
+        self.assertContains(response, 'lang="id"')
+        self.assertContains(response, 'aria-current="page"')
+        self.assertContains(response, "Rani")
+        self.assertContains(response, static("css/homepage-tailwind.css"))
+        self.assertNotContains(response, "landing-tailwind.css")
+
+    def test_greeting_and_footer_shortcuts(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("homepage"))
+        for text in ("Halo,", "Buat Undangan", "Buka undangan", "Lihat di GitHub"):
+            self.assertContains(response, text)
+        self.assertContains(response, 'id="mulai-transaksi"')
+        self.assertContains(response, 'href="#mulai-transaksi"')
+
+    def test_example_transactions(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("homepage"))
+        self.assertContains(response, 'href="#transaksi"')
+        self.assertContains(response, 'data-role="seller"', count=2)
+        self.assertContains(response, 'data-role="buyer"', count=1)
+        for text in (
+            "Nike Air Force 1", "Rp650.000", "Menunggu pembeli",
+            "Fujifilm X-T30", "Rp8.500.000", "Dalam pengiriman",
+            "Kemeja Oxford Biru", "Rp175.000", "Draf pribadi",
+        ):
+            self.assertContains(response, text, count=1)
+
+    def test_empty_transactions(self):
+        self.client.force_login(self.user)
+        with patch("apps.core.views.EXAMPLE_TRANSACTIONS", ()):
+            response = self.client.get(reverse("homepage"))
+        self.assertContains(response, "Belum ada transaksi.")
+        self.assertNotContains(response, "data-role=")
+
+    def test_role_filters_reflect_available_transactions(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("homepage"))
+        self.assertEqual(response.context["filters"], [
+            ("all", "Semua", 3), ("seller", "Penjual", 2), ("buyer", "Pembeli", 1),
+        ])
+        self.assertContains(response, 'aria-pressed="true"', count=1)
+        self.assertContains(response, 'aria-pressed="false"', count=2)
+        self.assertContains(response, static("js/homepage.js"))
+
+    def test_phone_actions_and_navigation(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("homepage"))
+        for text in ("Catat kondisi", "Minta detail", "Kembali ke atas"):
+            self.assertContains(response, text)
+        self.assertContains(response, 'href="#top"')

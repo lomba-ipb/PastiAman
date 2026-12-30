@@ -1,0 +1,41 @@
+@theme {
+    --font-bricolage: Bricolage, sans-serif;
+    --color-ink: #101f38;
+    --color-copy: #384c6a;
+    --color-brand: #1454ec;
+    --color-panel: #dae5f2;
+    --breakpoint-phone: 661px;
+    --breakpoint-tablet: 901px;
+    --breakpoint-laptop: 1171px;
+    --breakpoint-wide: 1280px;
+}
+
+/* Asset URLs are relative to the compiled stylesheet in static/css/. */
+@font-face {
+    font-family: Bricolage;
+    src: url("../fonts/bricolage.woff2") format("woff2");
+    font-weight: 200 800;
+    font-display: swap;
+}
+
+@layer base {
+    body {
+        @apply font-bricolage text-base leading-normal text-ink;
+        font-variation-settings: "opsz" 14, "wdth" 100;
+    }
+}
+
+@layer components {
+    .github-link {
+        &::before, &::after {
+            content: "";
+            @apply size-[21px] bg-current;
+            mask: url("../images/landing/github.svg") center / contain no-repeat;
+        }
+
+        &::after {
+            @apply hidden w-4 min-[371px]:block;
+            mask-image: url("../images/landing/external-link.svg");
+        }
+    }
+}
