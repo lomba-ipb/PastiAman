@@ -1,32 +1,8 @@
 @import "tailwindcss" source(none);
-@source "../apps/core/templates/core";
-
-@theme {
-    --font-bricolage: Bricolage, sans-serif;
-    --color-ink: #101f38;
-    --color-copy: #384c6a;
-    --color-brand: #1454ec;
-    --color-panel: #dae5f2;
-    --breakpoint-phone: 661px;
-    --breakpoint-tablet: 901px;
-    --breakpoint-laptop: 1171px;
-    --breakpoint-wide: 1280px;
-}
-
-/* Asset URLs are relative to the compiled stylesheet in static/css/. */
-@font-face {
-    font-family: Bricolage;
-    src: url("../fonts/bricolage.woff2") format("woff2");
-    font-weight: 200 800;
-    font-display: swap;
-}
+@import "./theme.css";
+@source "../apps/core/templates/core/landing*.html";
 
 @layer base {
-    body {
-        @apply font-bricolage text-base leading-normal text-ink;
-        font-variation-settings: "opsz" 14, "wdth" 100;
-    }
-
     h1, h2, h3 { @apply font-bold leading-[1.09] tracking-[-.018em]; }
     p { @apply tracking-[-.01em] text-copy; }
     a, button { @apply font-semibold; }
@@ -220,19 +196,6 @@
 
         @variant tablet {
             background: linear-gradient(90deg, #f1f8ffe0, #f0f7ff96 32%, transparent 59%);
-        }
-    }
-
-    .github-link {
-        &::before, &::after {
-            content: "";
-            @apply size-[21px] bg-current;
-            mask: url("../images/landing/github.svg") center / contain no-repeat;
-        }
-
-        &::after {
-            @apply hidden w-4 min-[371px]:block;
-            mask-image: url("../images/landing/external-link.svg");
         }
     }
 }
