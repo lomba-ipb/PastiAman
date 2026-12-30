@@ -57,13 +57,17 @@ class ShoeViewReport(_InspectionOutput):
     defects: list[DefectObservation] = Field(max_length=5)
 
 
+RetakeReason = Literal[
+    "ITEM_NOT_VISIBLE", "UNKNOWN_ANGLE", "WRONG_ANGLE", "INCOMPLETE_VIEW", "UNCLEAR_VIEW",
+    "POSSIBLE_BLUR",
+]
+
+
 class VisualInspectionResult(ShoeViewReport):
     """Django's assessment of the requested view."""
 
     evidence_sufficient: bool
-    retake_reason: Literal[
-        "ITEM_NOT_VISIBLE", "UNKNOWN_ANGLE", "WRONG_ANGLE", "INCOMPLETE_VIEW", "UNCLEAR_VIEW"
-    ] | None
+    retake_reason: RetakeReason | None
     missing_regions: list[ShoeRegion]
     partial_regions: list[ShoeRegion]
     unclear_regions: list[ShoeRegion]

@@ -7,7 +7,7 @@ from apps.evidence.angles import REQUIRED_ANGLES, SHOE_REGIONS
 from integrations import gemini
 
 from . import prompts, quality
-from .schemas import CoverageResult, ImageQualityResult, ShoeViewReport, VisualInspectionResult
+from .schemas import CoverageResult, ImageQualityResult, RetakeReason, ShoeViewReport, VisualInspectionResult
 
 
 def check_photo_coverage(category: str, angles: Iterable[str]) -> CoverageResult:
@@ -67,11 +67,32 @@ def check_image_quality(image_bytes: bytes) -> ImageQualityResult:
     )
 
 
+def _view_retake_reason(
+    report: ShoeViewReport, expected_angle: str, *, incomplete: bool, unclear: bool
+) -> RetakeReason | None:
+    if not report.item_visible:
+        return "ITEM_NOT_VISIBLE"
+
+    observed = report.observed_angle
+    # A crop can hide the toe that distinguishes left from right.
+    opposite_side = {observed, expected_angle} == {"left", "right"}
+    if incomplete and (observed in (expected_angle, "unknown") or opposite_side):
+        return "INCOMPLETE_VIEW"
+    if observed == "unknown":
+        return "UNKNOWN_ANGLE"
+    if observed != expected_angle:
+        return "WRONG_ANGLE"
+    if unclear:
+        return "UNCLEAR_VIEW"
+    return None
+
+
 def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -> VisualInspectionResult:
     """Check the requested view and visible defects in one authorized presell photo."""
     if category != "shoes" or expected_angle not in SHOE_REGIONS:
         raise ValueError("Unsupported category or photo angle")
-    if not check_image_quality(image_bytes).is_usable:
+    image_quality = check_image_quality(image_bytes)
+    if not image_quality.is_usable:
         raise ValueError("Photo requires replacement")
 
     # The quality check has verified the input is a still JPEG or PNG.
@@ -91,24 +112,22 @@ def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -
     missing = [name for name in required if statuses[name] == "MISSING"]
     partial = [name for name in required if statuses[name] == "PARTIAL"]
     unclear = [name for name in required if statuses[name] == "UNCLEAR"]
-    reason = None
-    if not report.item_visible:
-        if report.observed_angle != "unknown" or len(missing) != len(required):
-            raise gemini.InvalidGeminiResponse("Inconsistent observations for an absent shoe")
-        reason = "ITEM_NOT_VISIBLE"
-    elif report.observed_angle == "unknown":
-        reason = "UNKNOWN_ANGLE"
-    elif report.observed_angle != expected_angle:
-        reason = "WRONG_ANGLE"
-    elif missing or partial:
-        reason = "INCOMPLETE_VIEW"
-    elif unclear:
-        reason = "UNCLEAR_VIEW"
+    if not report.item_visible and (report.observed_angle != "unknown" or len(missing) != len(required)):
+        raise gemini.InvalidGeminiResponse("Inconsistent observations for an absent shoe")
 
+    reason = _view_retake_reason(
+        report, expected_angle, incomplete=bool(missing or partial), unclear=bool(unclear)
+    )
     if report.defects and reason:
         raise gemini.InvalidGeminiResponse("Defects reported without sufficient evidence")
+
+    observations = report.model_dump()
+    if reason is None and "POSSIBLE_BLUR" in image_quality.issues:
+        reason = "POSSIBLE_BLUR"
+        observations["defects"] = []
+
     return VisualInspectionResult(
-        **report.model_dump(),
+        **observations,
         evidence_sufficient=reason is None,
         retake_reason=reason,
         missing_regions=missing,

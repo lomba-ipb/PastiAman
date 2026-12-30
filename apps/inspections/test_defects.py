@@ -1,7 +1,7 @@
 import json
 from base64 import b64decode
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from integrations import gemini
 
@@ -156,6 +156,19 @@ class PresellDefectTests(MockGeminiTestCase):
                 self.answer["defects"] = [self.scratch, self.scratch | invalid]
                 with self.assertRaises(gemini.InvalidGeminiResponse):
                     self.inspect()
+
+    def test_blur_withholds_defects_but_does_not_hide_invalid_reports(self):
+        with Image.open(DAMAGED_SHOE) as image:
+            blurred = encode(image.filter(ImageFilter.GaussianBlur(6)))
+        self.answer.update(observed_angle="right", regions=assessments(SIDE), defects=[self.scratch])
+        result = self.inspect_right_view(blurred)
+        self.assertEqual(result.defects, [])
+        self.assertEqual(result.retake_reason, "POSSIBLE_BLUR")
+        self.assertFalse(result.evidence_sufficient)
+
+        self.answer["regions"] = assessments(SIDE, TOE="MISSING")
+        with self.assertRaises(gemini.InvalidGeminiResponse):
+            inspect_photo_view("shoes", "right", blurred)
 
     def test_insufficient_evidence_cannot_support_defects(self):
         self.answer.update(regions=assessments(SOLE, "MISSING"), defects=[self.scratch])

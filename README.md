@@ -88,9 +88,9 @@ test applies a Gaussian blur in memory. No credentials are required.
 
 `check_image_quality(image_bytes)` accepts still JPEG and PNG files up to 10 MiB
 and 20 megapixels. Unreadable, unsupported or oversized images and photos with a
-short side below 480 px require replacement. Exposure and low edge detail only
-flag otherwise usable photos for review. These thresholds are provisional until
-tested on real shoe photos.
+short side below 480 px require replacement. Exposure and low edge detail flag
+otherwise usable photos for review. The thresholds are provisional. Low-texture
+surfaces can also have low edge detail.
 
 ## Gemini shoe view and defect checks
 
@@ -113,6 +113,16 @@ shoe is visible and every required region is `VISIBLE`. A region marked `MISSING
 requires a retake. An omitted, duplicated or unexpected region is a provider
 error. Use `retake_reason`, `missing_regions`, `partial_regions` and
 `unclear_regions` to explain what needs to be photographed again.
+
+For cropped photos, missing or partial regions take priority over an unknown
+angle or a left/right disagreement. Django returns `INCOMPLETE_VIEW` and keeps
+the observed angle. A different view (e.g. front instead of sole) or a complete
+side view facing the wrong way still returns `WRONG_ANGLE`.
+
+If the view otherwise passes, a Pillow sharpness score below 8 triggers
+`POSSIBLE_BLUR`. Django preserves the region assessments and withholds defect
+findings. Exposure warnings alone remain advisory. Malformed or contradictory
+Gemini responses still raise provider errors even when the photo is blurry.
 
 Each presell response includes up to five visible defect observations for human
 review. Check `evidence_sufficient` first. An insufficient view requires a retake

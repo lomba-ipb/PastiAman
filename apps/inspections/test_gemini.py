@@ -78,11 +78,25 @@ class PhotoViewTests(MockGeminiTestCase):
         self.assertEqual(image["mime_type"], "image/png")
         self.assertEqual(b64decode(image["data"]), self.photo)
 
-    def test_quality_warning_alone_does_not_block_jpeg(self):
+    def test_blur_warning_still_allows_one_jpeg_request(self):
         self.photo = encode(Image.new("RGB", (640, 480)), "JPEG")
-        self.inspect()
+        self.assertEqual(self.inspect().retake_reason, "POSSIBLE_BLUR")
+        self.assertEqual(len(self.requests), 1)
         image = json.loads(self.requests[0].content)["input"][0]["content"][0]
         self.assertEqual(image["mime_type"], "image/jpeg")
+
+    def test_blur_cutoff_is_strict_and_exposure_alone_is_advisory(self):
+        for brightness, sharpness, reason in (
+            (128, 7.99, "POSSIBLE_BLUR"),
+            (128, 8, None),
+            (44, 9, None),
+            (221, 9, None),
+        ):
+            with self.subTest(brightness=brightness, sharpness=sharpness):
+                with patch("apps.inspections.quality.measure_photo", return_value=(brightness, sharpness)):
+                    result = self.inspect()
+                self.assertEqual(result.retake_reason, reason)
+                self.assertEqual(result.evidence_sufficient, reason is None)
 
     def test_wrong_missing_or_unclear_view_requires_retake(self):
         for visible, angle, status, reason in (
