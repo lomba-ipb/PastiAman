@@ -7,11 +7,11 @@
 <link rel="stylesheet" href="{% static 'css/homepage-tailwind.css' %}">
 {% endblock %}
 {% block content %}
-{% include "core/homepage_nav.html" %}
+{% include "core/homepage/_nav.html" %}
 <main class="home-container">
-    {% include "core/homepage_hero.html" %}
-    {% include "core/homepage_transactions.html" %}
+    {% include "core/homepage/_hero.html" %}
+    {% include "core/homepage/_transactions.html" %}
 </main>
-{% include "core/homepage_footer.html" %}
+{% include "core/homepage/_footer.html" %}
 {% endblock %}
 {% block extra_scripts %}<script src="{% static 'js/homepage.js' %}"></script>{% endblock %}

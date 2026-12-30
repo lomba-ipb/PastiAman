@@ -1,6 +1,6 @@
 @import "tailwindcss" source(none);
 @import "./theme.css";
-@source "../apps/core/templates/core/landing*.html";
+@source "../apps/core/templates/core/landing/*.html";
 
 @layer base {
     h1, h2, h3 { @apply font-bold leading-[1.09] tracking-[-.018em]; }

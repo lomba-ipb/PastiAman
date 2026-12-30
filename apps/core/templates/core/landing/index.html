@@ -10,7 +10,7 @@
 <main id="top">
     <section class="landing-hero">
         <header class="landing-container landing-bar tablet:h-[100px]">
-            {% include "core/landing_nav.html" with label="Utama" %}
+            {% include "core/landing/_nav.html" with label="Utama" %}
             <div class="flex items-center gap-3.5 text-sm/[1.5] phone:gap-7 phone:text-base">
                 {% if can_open_homepage %}
                     <a href="{% url 'homepage' %}">Masuk</a>
@@ -29,7 +29,7 @@
                       wide:max-w-[min(487px,35vw)] wide:text-[21px]/8">
                 Jual beli lewat chat lebih tenang. Sepakati kondisi barang, lalu cocokkan fotonya saat paket tiba.
             </p>
-            {% include "core/landing_actions.html" with in_hero=True %}
+            {% include "core/landing/_actions.html" with in_hero=True %}
             <small class="mt-3.5 flex items-center justify-center gap-[5px] text-xs/[1.5] text-copy
                           phone:mt-[21px] phone:gap-2 phone:text-[15px] tablet:justify-start">
                 <img src="{% static 'images/landing/lock.svg' %}" alt=""> Foto hanya bisa dilihat penjual dan pembeli.
@@ -198,13 +198,13 @@
             <h2 class="mb-[30px] text-[min(6.85vw,36px)] phone:text-[clamp(34px,3.75vw,54px)]">
                 Sudah sepakat harganya?<br>Sekarang, cek kondisinya.
             </h2>
-            {% include "core/landing_actions.html" %}
+            {% include "core/landing/_actions.html" %}
         </div>
     </section>
 </main>
 <footer class="landing-container">
     <div class="landing-bar border-b border-[#d8e2ef] tablet:h-28">
-        {% include "core/landing_nav.html" with label="Kaki halaman" %}
+        {% include "core/landing/_nav.html" with label="Kaki halaman" %}
         <a class="github-link flex h-[46px] items-center gap-[5px] rounded-[32px] border border-[#becde1]
                   px-2.5 text-[13px] phone:gap-2.5 phone:px-[18px] phone:text-base"
            href="https://github.com/lomba-ipb/PastiAman" target="_blank" rel="noopener">Lihat di GitHub</a>

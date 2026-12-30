@@ -19,7 +19,7 @@
     </div>
     <ul class="grid grid-cols-3 gap-6 max-laptop:grid-cols-2 max-phone:grid-cols-1 max-phone:gap-3" aria-live="polite">
         {% for item in transactions %}
-            {% include "core/homepage_transaction_card.html" %}
+            {% include "core/homepage/_transaction_card.html" %}
         {% empty %}
             <li class="col-span-full text-muted">Belum ada transaksi.</li>
         {% endfor %}

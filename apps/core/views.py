@@ -30,7 +30,7 @@ def _can_open_homepage(request):
 
 
 def landing(request):
-    return render(request, "core/landing.html", {"can_open_homepage": _can_open_homepage(request)})
+    return render(request, "core/landing/index.html", {"can_open_homepage": _can_open_homepage(request)})
 
 
 def homepage(request):
@@ -38,7 +38,7 @@ def homepage(request):
         return redirect("landing")
 
     counts = Counter(item["role"] for item in EXAMPLE_TRANSACTIONS)
-    return render(request, "core/homepage.html", {
+    return render(request, "core/homepage/index.html", {
         "display_name": "Rani",
         "transactions": EXAMPLE_TRANSACTIONS,
         "filters": [

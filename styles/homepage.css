@@ -1,6 +1,6 @@
 @import "tailwindcss" source(none);
 @import "./theme.css";
-@source "../apps/core/templates/core/homepage*.html";
+@source "../apps/core/templates/core/homepage/*.html";
 
 @theme {
     --color-muted: #42556f;
