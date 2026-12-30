@@ -157,6 +157,21 @@ close-up retakes remain visible without blocking review. A `GeminiError` in
 the results pauses planning with `FAILED` and no action. Run
 `python manage.py test apps.inspections.test_agent` for offline examples.
 
+### Execute one presell step
+
+Call `apps.inspections.agent.execute_presell_step(category, photos, results, load_image)`
+with the same planner inputs. The caller must scope photos and results to one
+authorized revision. Its `load_image(evidence_id)` must check access for the
+current actor and return original bytes. Raise `PermissionDenied` for denied
+access and `OSError` or `KeyError` for unavailable evidence.
+
+Each call loads at most one photo and makes at most one Gemini request.
+Keep the returned `results` for the next call and collect each non-null `step`
+for activity history. The updated `plan` pauses on failure, missing evidence
+or readiness for review. Calling again while paused returns `step=None`.
+Progress is in memory. Run `python manage.py test apps.inspections.test_execution`
+with mock storage and Gemini HTTP responses to exercise the sequence offline.
+
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`

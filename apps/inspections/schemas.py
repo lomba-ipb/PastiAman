@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
@@ -99,8 +100,26 @@ class InspectionPhoto(BaseModel, strict=True, frozen=True, extra="forbid", str_s
         return self
 
 
+LocalRejectionReason = Literal["INVALID_IMAGE", "IMAGE_TOO_LARGE", "LOW_RESOLUTION"]
+FailureCode = Literal[
+    "EVIDENCE_UNAVAILABLE", "PROVIDER_UNAVAILABLE", "PROVIDER_CONFIGURATION",
+    "INVALID_PROVIDER_RESPONSE", "PROVIDER_ERROR",
+]
+
+
+class PhotoRejection(_InspectionOutput):
+    retake_reason: LocalRejectionReason
+
+
+class InspectionFailure(_InspectionOutput):
+    error_code: FailureCode
+
+
+InspectionResult = VisualInspectionResult | DefectCloseupResult | PhotoRejection | InspectionFailure
+
+
 class PhotoRetake(InspectionPhoto):
-    reason: RetakeReason
+    reason: RetakeReason | LocalRejectionReason
 
 
 class PresellPlan(_InspectionOutput):
@@ -119,3 +138,22 @@ class PresellPlan(_InspectionOutput):
     @property
     def defect_count(self) -> int:
         return sum(len(defects) for defects in self.defects_by_evidence.values())
+
+
+class InspectionStep(_InspectionOutput):
+    action: Literal["INSPECT_VIEW", "INSPECT_CLOSEUP"]
+    tool: Literal["load_image", "inspect_photo_view", "inspect_defect_closeup"]
+    evidence_id: str
+    angle: ShoeAngle | None
+    started_at: datetime
+    duration_ms: int = Field(ge=0)
+    outcome: Literal["SUCCEEDED", "RETAKE_REQUIRED", "FAILED"]
+    defect_count: int = Field(ge=0)
+    retake_reason: RetakeReason | LocalRejectionReason | None = None
+    error_code: FailureCode | None = None
+
+
+class StepExecutionResult(_InspectionOutput):
+    step: InspectionStep | None
+    results: dict[str, InspectionResult]
+    plan: PresellPlan

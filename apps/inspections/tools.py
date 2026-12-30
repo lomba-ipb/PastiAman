@@ -90,12 +90,20 @@ def _view_retake_reason(
     return None
 
 
+class PhotoRejected(ValueError):
+    """A local quality rejection before any provider request."""
+
+    def __init__(self, quality_result: ImageQualityResult):
+        super().__init__("Photo requires replacement")
+        self.reason = quality_result.issues[0]
+
+
 def _request_photo_report[Report: BaseModel](
     image_bytes: bytes, instruction: str, report_type: type[Report]
 ) -> tuple[Report, ImageQualityResult]:
     image_quality = check_image_quality(image_bytes)
     if not image_quality.is_usable:
-        raise ValueError("Photo requires replacement")
+        raise PhotoRejected(image_quality)
 
     # The quality check has verified the input is a still JPEG or PNG.
     mime_type = "image/jpeg" if image_bytes.startswith(b"\xff\xd8") else "image/png"
