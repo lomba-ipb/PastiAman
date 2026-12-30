@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from apps.evidence.angles import ShoeAngle, ShoeRegion
 
@@ -85,3 +85,37 @@ class DefectCloseupResult(DefectCloseupReport):
 
     detail_sufficient: bool
     retake_reason: Literal["ITEM_NOT_VISIBLE", "UNCLEAR_VIEW", "POSSIBLE_BLUR"] | None
+
+
+class InspectionPhoto(BaseModel, strict=True, frozen=True, extra="forbid", str_strip_whitespace=True):
+    evidence_id: str = Field(min_length=1)
+    kind: Literal["GUIDED", "CLOSEUP"]
+    angle: ShoeAngle | None = None
+
+    @model_validator(mode="after")
+    def validate_angle(self):
+        if (self.kind == "GUIDED") != (self.angle is not None):
+            raise ValueError("Only guided photos require an angle")
+        return self
+
+
+class PhotoRetake(InspectionPhoto):
+    reason: RetakeReason
+
+
+class PresellPlan(_InspectionOutput):
+    status: Literal["PENDING", "IN_PROGRESS", "NEEDS_EVIDENCE", "READY_FOR_REVIEW", "FAILED"]
+    next_action: Literal["INSPECT_VIEW", "INSPECT_CLOSEUP", "REQUEST_VIEW", "READY_FOR_REVIEW"] | None
+    target_evidence_id: str | None = None
+    target_angle: ShoeAngle | None = None
+    required_views: int
+    sufficient_views: int
+    missing_angles: tuple[ShoeAngle, ...]
+    retakes: tuple[PhotoRetake, ...]
+    failed_evidence_ids: tuple[str, ...]
+    defects_by_evidence: dict[str, tuple[DefectObservation, ...]]
+
+    @computed_field
+    @property
+    def defect_count(self) -> int:
+        return sum(len(defects) for defects in self.defects_by_evidence.values())

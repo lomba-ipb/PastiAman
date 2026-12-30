@@ -142,6 +142,21 @@ zero to five findings. A retake returns no findings and a `retake_reason` of
 limits, blur threshold and provider error handling apply to both modes.
 Run `python manage.py test apps.inspections.test_closeup` for the offline tests.
 
+### Presell inspection planning
+
+Call `apps.inspections.agent.plan_presell_inspection(category, photos, results)`
+with the active `InspectionPhoto` records for one authorized revision. Use a
+unique evidence ID per photo, one `GUIDED` photo per available angle and
+`CLOSEUP` photos without angles. Key the completed tool results by evidence ID.
+Only pass server-side results from this revision.
+
+The planner selects one action without reading images, calling Gemini or
+saving progress. It checks guided views in capture order, then close-ups in
+submission order. Missing views and guided retakes block review. Optional
+close-up retakes remain visible without blocking review. A `GeminiError` in
+the results pauses planning with `FAILED` and no action. Run
+`python manage.py test apps.inspections.test_agent` for offline examples.
+
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
