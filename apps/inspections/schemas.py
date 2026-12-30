@@ -62,11 +62,14 @@ RetakeReason = Literal[
     "POSSIBLE_BLUR",
 ]
 
+InspectionFunction = Literal["record_view_observations", "record_closeup_observations", "request_view"]
+
 
 class VisualInspectionResult(ShoeViewReport):
     """Django's assessment of the requested view."""
 
     evidence_sufficient: bool
+    function_name: Literal["record_view_observations", "request_view"] | None = None
     retake_reason: RetakeReason | None
     missing_regions: list[ShoeRegion]
     partial_regions: list[ShoeRegion]
@@ -84,6 +87,7 @@ class DefectCloseupResult(DefectCloseupReport):
     """Sufficiency applies only to the photographed detail."""
 
     detail_sufficient: bool
+    function_name: Literal["record_closeup_observations", "request_view"] | None = None
     retake_reason: Literal["ITEM_NOT_VISIBLE", "UNCLEAR_VIEW", "POSSIBLE_BLUR"] | None
 
 
@@ -143,6 +147,7 @@ class PresellPlan(_InspectionOutput):
 class InspectionStep(_InspectionOutput):
     action: Literal["INSPECT_VIEW", "INSPECT_CLOSEUP"]
     tool: Literal["load_image", "inspect_photo_view", "inspect_defect_closeup"]
+    function_name: InspectionFunction | None = None
     evidence_id: str
     angle: ShoeAngle | None
     started_at: AwareDatetime

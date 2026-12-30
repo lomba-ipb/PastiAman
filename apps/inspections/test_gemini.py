@@ -30,7 +30,8 @@ class MockGeminiTestCase(SimpleTestCase):
             "defects": [],
         }
         self.requests = []
-        self.status = "completed"
+        self.status = "requires_action"
+        self.function_name = None
         self.step_error = None
         self.raw_body = None
         self.code = 200
@@ -53,8 +54,8 @@ class MockGeminiTestCase(SimpleTestCase):
         if self.code != 200:
             headers = {"Retry-After": self.retry_after} if hasattr(self, "retry_after") else {}
             return httpx2.Response(self.code, headers=headers, json={"error": {"message": "private details"}})
-        text = self.answer if isinstance(self.answer, str) else json.dumps(self.answer)
-        output = {"type": "model_output", "content": [{"type": "text", "text": text}]}
+        name = self.function_name or json.loads(request.content)["tools"][0]["name"]
+        output = {"type": "function_call", "id": "call-1", "name": name, "arguments": self.answer}
         if self.step_error:
             output["error"] = self.step_error
         return httpx2.Response(200, json={"status": self.status, "steps": [output]})
@@ -74,7 +75,7 @@ class PhotoViewTests(MockGeminiTestCase):
         self.assertEqual(body["model"], "test-model")
         self.assertEqual(request.extensions["timeout"]["read"], 7)
         self.assertIn("sole", body["system_instruction"])
-        self.assertIn("observed_angle", body["response_format"]["schema"]["required"])
+        self.assertIn("observed_angle", body["tools"][0]["parameters"]["required"])
         image = body["input"][0]["content"][0]
         self.assertEqual(image["mime_type"], "image/png")
         self.assertEqual(b64decode(image["data"]), self.photo)

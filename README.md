@@ -106,6 +106,21 @@ Gemini per attempt. Set `GEMINI_API_KEY` on the server for live use. The default
 `GEMINI_MODEL` is `gemini-3.5-flash-lite` and `GEMINI_TIMEOUT_SECONDS` defaults to
 20 (allowed range 1–30). Provider errors are separate from retake recommendations.
 
+Each inspection uses one stateless Gemini Interactions request with native
+function calling. Guided photos allow `record_view_observations` or
+`request_view`. Close-ups allow `record_closeup_observations` or `request_view`.
+Django selects the authorized photo, validates the arguments against the
+corresponding observation schema and computes coverage and retake reasons.
+A replacement proposal needs a supported reason and an empty defect list.
+Local blur checks can still require a retake after an observation call.
+
+Only a single allowed call can run. Missing, mixed, multiple or invalid calls
+follow the invalid-response retry policy without a second request in the same
+attempt. Activity records store the executed `function_name` alongside the
+inspection tool. Local rejections and provider failures leave it empty.
+Run `python manage.py test apps.inspections.test_functions` to exercise the SDK
+with mocked native calls, storage and a simulated clock.
+
 For single-shoe side views, `left` and `right` describe where the toe points in
 the photo. Gemini reports the observed angle and one status for each region
 required by the requested angle. Django accepts a matching view only when the

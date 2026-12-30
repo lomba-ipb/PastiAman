@@ -90,7 +90,7 @@ class PresellDefectTests(MockGeminiTestCase):
         self.assertEqual(result.defects[0].model_dump(), self.scratch)
         self.assertEqual(len(self.requests), 1)
         body = json.loads(self.requests[0].content)
-        schema = body["response_format"]["schema"]
+        schema = body["tools"][0]["parameters"]
         self.assertIn("defects", schema["required"])
         self.assertEqual(schema["properties"]["defects"]["maxItems"], 5)
 

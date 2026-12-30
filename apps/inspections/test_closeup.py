@@ -45,7 +45,7 @@ class DefectCloseupTests(MockGeminiTestCase):
         image_input = body["input"][0]["content"][0]
         self.assertEqual(image_input["mime_type"], "image/jpeg")
         self.assertEqual(b64decode(image_input["data"]), crop)
-        self.assertEqual(set(body["response_format"]["schema"]["properties"]), set(self.answer))
+        self.assertEqual(set(body["tools"][0]["parameters"]["properties"]), set(self.answer))
 
     def test_clear_detail_can_have_no_findings_and_cannot_replace_a_sole_view(self):
         result = tools.inspect_defect_closeup("shoes", self.photo)

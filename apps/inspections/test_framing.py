@@ -29,7 +29,7 @@ class ShoeFramingTests(MockGeminiTestCase):
                 body = json.loads(request.content)
                 for name in names:
                     self.assertIn(name, body["system_instruction"])
-                schema = body["response_format"]["schema"]
+                schema = body["tools"][0]["parameters"]
                 self.assertIn("regions", schema["required"])
                 self.assertNotIn("evidence_sufficient", schema["properties"])
                 self.assertNotIn("retake_reason", schema["properties"])

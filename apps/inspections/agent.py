@@ -185,6 +185,9 @@ def execute_presell_step(
         outcome = "SUCCEEDED"
     step = InspectionStep(
         action=plan.next_action, tool=tool, evidence_id=plan.target_evidence_id, angle=plan.target_angle,
+        function_name=(
+            result.function_name if isinstance(result, (VisualInspectionResult, DefectCloseupResult)) else None
+        ),
         started_at=started_at, duration_ms=duration_ms,
         outcome=outcome, defect_count=len(result.defects) if outcome == "SUCCEEDED" else 0,
         retake_reason=result.retake_reason if outcome == "RETAKE_REQUIRED" else None,

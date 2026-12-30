@@ -99,17 +99,19 @@ class PhotoRejected(ValueError):
 
 
 def _request_photo_report[Report: BaseModel](
-    image_bytes: bytes, instruction: str, report_type: type[Report]
-) -> tuple[Report, ImageQualityResult]:
+    image_bytes: bytes, instruction: str, report_type: type[Report], functions: dict[str, str],
+) -> tuple[str, Report, ImageQualityResult]:
     image_quality = check_image_quality(image_bytes)
     if not image_quality.is_usable:
         raise PhotoRejected(image_quality)
 
     # The quality check has verified the input is a still JPEG or PNG.
     mime_type = "image/jpeg" if image_bytes.startswith(b"\xff\xd8") else "image/png"
-    raw = gemini.request_image_json(image_bytes, mime_type, instruction, report_type.model_json_schema())
+    name, arguments = gemini.request_image_function(
+        image_bytes, mime_type, instruction, report_type.model_json_schema(), functions,
+    )
     try:
-        return report_type.model_validate_json(raw), image_quality
+        return name, report_type.model_validate(arguments), image_quality
     except ValidationError:
         raise gemini.InvalidGeminiResponse("Invalid photo inspection output") from None
 
@@ -120,7 +122,9 @@ def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -
         raise ValueError("Unsupported category or photo angle")
     required = SHOE_REGIONS[expected_angle]
     instruction = prompts.SHOE_VIEW.format(angle=expected_angle, regions=", ".join(required))
-    report, image_quality = _request_photo_report(image_bytes, instruction, ShoeViewReport)
+    name, report, image_quality = _request_photo_report(
+        image_bytes, instruction, ShoeViewReport, prompts.VIEW_FUNCTIONS,
+    )
 
     statuses = {entry.region: entry.status for entry in report.regions}
     if len(statuses) != len(report.regions) or statuses.keys() != set(required):
@@ -138,26 +142,24 @@ def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -
     if report.defects and reason:
         raise gemini.InvalidGeminiResponse("Defects reported without sufficient evidence")
 
-    observations = report.model_dump()
     if reason is None and "POSSIBLE_BLUR" in image_quality.issues:
         reason = "POSSIBLE_BLUR"
-        observations["defects"] = []
 
-    return VisualInspectionResult(
-        **observations,
-        evidence_sufficient=reason is None,
-        retake_reason=reason,
-        missing_regions=missing,
-        partial_regions=partial,
-        unclear_regions=unclear,
-    )
+    coverage = dict(missing_regions=missing, partial_regions=partial, unclear_regions=unclear)
+    if name == "request_view":
+        return request_view(report, reason, **coverage)
+    if name == "record_view_observations":
+        return record_view_observations(report, reason, **coverage)
+    raise gemini.InvalidGeminiResponse("Unexpected guided inspection function")
 
 
 def inspect_defect_closeup(category: str, image_bytes: bytes) -> DefectCloseupResult:
     """Inspect one authorized presell detail independently of guided coverage."""
     if category != "shoes":
         raise ValueError("Unsupported item category")
-    report, image_quality = _request_photo_report(image_bytes, prompts.SHOE_CLOSEUP, DefectCloseupReport)
+    name, report, image_quality = _request_photo_report(
+        image_bytes, prompts.SHOE_CLOSEUP, DefectCloseupReport, prompts.CLOSEUP_FUNCTIONS,
+    )
     if report.detail_clear and not report.item_visible:
         raise gemini.InvalidGeminiResponse("Clear detail reported for an absent shoe")
     if report.defects and not report.detail_clear:
@@ -171,9 +173,47 @@ def inspect_defect_closeup(category: str, image_bytes: bytes) -> DefectCloseupRe
     elif "POSSIBLE_BLUR" in image_quality.issues:
         reason = "POSSIBLE_BLUR"
 
+    if name == "request_view":
+        return request_view(report, reason)
+    if name == "record_closeup_observations":
+        return record_closeup_observations(report, reason)
+    raise gemini.InvalidGeminiResponse("Unexpected close-up inspection function")
+
+
+def record_view_observations(
+    report: ShoeViewReport, reason: RetakeReason | None, **coverage,
+) -> VisualInspectionResult:
+    return VisualInspectionResult(
+        **report.model_dump(exclude={"defects"}), **coverage,
+        function_name="record_view_observations",
+        defects=report.defects if reason is None else [],
+        evidence_sufficient=reason is None, retake_reason=reason,
+    )
+
+
+def record_closeup_observations(
+    report: DefectCloseupReport, reason: RetakeReason | None,
+) -> DefectCloseupResult:
     return DefectCloseupResult(
         **report.model_dump(exclude={"defects"}),
+        function_name="record_closeup_observations",
         defects=report.defects if reason is None else [],
         detail_sufficient=reason is None,
         retake_reason=reason,
+    )
+
+
+def request_view(
+    report: ShoeViewReport | DefectCloseupReport, reason: RetakeReason | None, **coverage,
+) -> VisualInspectionResult | DefectCloseupResult:
+    """A proposal can only request a replacement for the current, independently rejected photo."""
+    if reason is None or report.defects:
+        raise gemini.InvalidGeminiResponse("Unsupported retake proposal")
+    if isinstance(report, ShoeViewReport):
+        return VisualInspectionResult(
+            **report.model_dump(), **coverage, function_name="request_view",
+            evidence_sufficient=False, retake_reason=reason,
+        )
+    return DefectCloseupResult(
+        **report.model_dump(), function_name="request_view", detail_sufficient=False, retake_reason=reason,
     )

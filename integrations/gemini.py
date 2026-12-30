@@ -40,7 +40,10 @@ class InvalidGeminiResponse(GeminiError):
     """No trustworthy result was returned."""
 
 
-def request_image_json(data: bytes, mime_type: str, instruction: str, schema: dict) -> str:
+def request_image_function(
+    data: bytes, mime_type: str, instruction: str, schema: dict, functions: dict[str, str],
+) -> tuple[str, dict]:
+    """Request a single native call. Django validates arguments and runs the function."""
     key = settings.GEMINI_API_KEY.strip()
     try:
         timeout = int(settings.GEMINI_TIMEOUT_SECONDS)
@@ -56,8 +59,14 @@ def request_image_json(data: bytes, mime_type: str, instruction: str, schema: di
                 model=settings.GEMINI_MODEL,
                 system_instruction=instruction,
                 input=[{"type": "image", "mime_type": mime_type, "data": b64encode(data).decode("ascii")}],
-                response_format={"type": "text", "mime_type": "application/json", "schema": schema},
-                generation_config={"max_output_tokens": 2048},
+                tools=[
+                    {"type": "function", "name": name, "description": description, "parameters": schema}
+                    for name, description in functions.items()
+                ],
+                generation_config={
+                    "max_output_tokens": 2048,
+                    "tool_choice": {"allowed_tools": {"mode": "any", "tools": list(functions)}},
+                },
                 store=False,
                 automatic_continuation=False,
             )
@@ -68,8 +77,25 @@ def request_image_json(data: bytes, mime_type: str, instruction: str, schema: di
             raise GeminiUnavailable("Gemini temporarily unavailable", _retry_after(exc)) from None
         raise InvalidGeminiResponse("Unexpected Gemini response") from None
 
-    if getattr(result, "status", None) != "completed" or not result.output_text:
-        raise InvalidGeminiResponse("Missing or incomplete Gemini output")
-    if any(getattr(step, "error", None) for step in result.steps):
-        raise InvalidGeminiResponse("Gemini reported a step error")
-    return result.output_text
+    steps = getattr(result, "steps", None)
+    if getattr(result, "status", None) not in ("requires_action", "completed") or not isinstance(steps, list):
+        raise InvalidGeminiResponse("Missing or incomplete Gemini interaction")
+    if getattr(result, "errors", None) or getattr(result, "error", None) is not None:
+        raise InvalidGeminiResponse("Gemini reported an interaction error")
+    call = None
+    for step in steps:
+        if getattr(step, "error", None) is not None:
+            raise InvalidGeminiResponse("Gemini reported a step error")
+        if getattr(step, "type", None) == "thought":
+            continue
+        if getattr(step, "type", None) != "function_call" or call is not None:
+            raise InvalidGeminiResponse("Expected exactly one function call")
+        call = step
+    call_id = getattr(call, "id", None)
+    if not isinstance(call_id, str) or not call_id.strip():
+        raise InvalidGeminiResponse("Missing function call ID")
+    name = getattr(call, "name", None)
+    arguments = getattr(call, "arguments", None)
+    if not isinstance(name, str) or name not in functions or not isinstance(arguments, dict):
+        raise InvalidGeminiResponse("Invalid or disallowed function call")
+    return name, arguments
