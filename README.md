@@ -91,15 +91,21 @@ short side below 480 px require replacement. Exposure and low edge detail only
 flag otherwise usable photos for review. These thresholds are provisional until
 tested on real shoe photos.
 
-## Gemini shoe view checks
+## Gemini shoe view and defect checks
 
-Run `python manage.py test apps.inspections.test_gemini` after installing the
-requirements. Tests use generated photos and a mock HTTP transport, with no API key.
+Run `python manage.py test apps.inspections.test_gemini apps.inspections.test_defects`
+after installing the requirements. Tests use generated photos and a mock HTTP
+transport, with no API key.
 
 The internal `inspect_photo_view` function sends one authorized JPEG or PNG to
 Gemini per attempt. Set `GEMINI_API_KEY` on the server for live use. The default
 `GEMINI_MODEL` is `gemini-3.5-flash-lite` and `GEMINI_TIMEOUT_SECONDS` defaults to
 20 (allowed range 1–30). Provider errors are separate from retake recommendations.
+
+Each presell response includes up to five visible defect observations for human
+review. Check `evidence_sufficient` first. An insufficient view requires a retake
+and must have an empty `defects` list. On a sufficient view, an empty list means
+no defect was reported in that photo. It says nothing about unseen areas.
 
 ## Deployment
 

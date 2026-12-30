@@ -68,7 +68,7 @@ def check_image_quality(image_bytes: bytes) -> ImageQualityResult:
 
 
 def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -> VisualInspectionResult:
-    """Inspect one already-authorized photo. Reject invalid input before any API call."""
+    """Check the requested view and visible defects in one authorized presell photo."""
     if category != "shoes" or expected_angle not in REQUIRED_ANGLES[category]:
         raise ValueError("Unsupported category or photo angle")
     if not check_image_quality(image_bytes).is_usable:
@@ -89,4 +89,6 @@ def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -
         raise gemini.InvalidGeminiResponse("Angle reported for an absent item")
     if result.evidence_sufficient and result.observed_angle != expected_angle:
         raise gemini.InvalidGeminiResponse("Requested angle was not established")
+    if result.defects and not result.evidence_sufficient:
+        raise gemini.InvalidGeminiResponse("Defects reported without sufficient evidence")
     return result

@@ -14,12 +14,13 @@ from .tools import inspect_photo_view
 
 
 @override_settings(GEMINI_API_KEY="test-key", GEMINI_MODEL="test-model", GEMINI_TIMEOUT_SECONDS=7)
-class PhotoViewTests(SimpleTestCase):
+class MockGeminiTestCase(SimpleTestCase):
     def setUp(self):
         self.photo = encode(striped_photo())
         self.answer = {
             "item_visible": True, "observed_angle": "sole",
             "evidence_sufficient": True, "observation": "Sol bawah terlihat jelas.",
+            "defects": [],
         }
         self.requests = []
         self.status = "completed"
@@ -53,6 +54,8 @@ class PhotoViewTests(SimpleTestCase):
     def inspect(self):
         return inspect_photo_view("shoes", "sole", self.photo)
 
+
+class PhotoViewTests(MockGeminiTestCase):
     def test_matching_view_and_stateless_request(self):
         result = self.inspect()
         self.assertTrue(result.evidence_sufficient)
@@ -79,7 +82,9 @@ class PhotoViewTests(SimpleTestCase):
             with self.subTest(visible=visible, angle=angle):
                 self.answer.update(item_visible=visible, observed_angle=angle,
                                    evidence_sufficient=False, observation="Sol tidak terlihat jelas.")
-                self.assertFalse(self.inspect().evidence_sufficient)
+                result = self.inspect()
+                self.assertFalse(result.evidence_sufficient)
+                self.assertEqual(result.defects, [])
 
     def test_rejected_inputs_never_create_a_client(self):
         for args in (("camera", "sole", self.photo), ("shoes", "side", self.photo),

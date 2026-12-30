@@ -40,7 +40,7 @@ def request_image_json(data: bytes, mime_type: str, instruction: str, schema: di
                 system_instruction=instruction,
                 input=[{"type": "image", "mime_type": mime_type, "data": b64encode(data).decode("ascii")}],
                 response_format={"type": "text", "mime_type": "application/json", "schema": schema},
-                generation_config={"max_output_tokens": 512},
+                generation_config={"max_output_tokens": 2048},
                 store=False,
                 automatic_continuation=False,
             )
