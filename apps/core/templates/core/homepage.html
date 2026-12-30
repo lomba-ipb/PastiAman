@@ -10,10 +10,8 @@
 {% include "core/homepage_nav.html" %}
 <main class="home-container">
     {% include "core/homepage_hero.html" %}
-    <section id="transaksi" class="pt-11 pb-[54px] max-phone:pt-[30px] max-phone:pb-7">
-        <h2 class="mb-4 text-3xl font-bold">Transaksi saya</h2>
-        <p class="text-muted">Belum ada transaksi.</p>
-    </section>
+    {% include "core/homepage_transactions.html" %}
 </main>
 {% include "core/homepage_footer.html" %}
 {% endblock %}
+{% block extra_scripts %}<script src="{% static 'js/homepage.js' %}"></script>{% endblock %}

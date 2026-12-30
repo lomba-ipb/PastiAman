@@ -1,0 +1,35 @@
+{% load static %}
+<li data-role="{{ item.role }}" class="relative overflow-hidden rounded-[22px] bg-white shadow-[0_4px_14px_#163d700d]
+    max-phone:flex max-phone:min-h-[132px] max-phone:items-center max-phone:gap-[9px] max-phone:rounded-[18px] max-phone:p-3">
+    <img class="aspect-[400/202] w-full object-cover max-phone:h-[92px] max-phone:w-[min(30vw,116px)] max-phone:rounded-xl" alt=""
+         src="{% static 'images/homepage/'|add:item.image|add:'.webp' %}" width="1000" height="504">
+    <span class="absolute top-[13px] max-phone:hidden left-3 flex min-h-8 items-center gap-1.5 rounded-full bg-white px-2.5
+                 text-sm font-semibold tracking-[-.1px] shadow-[0_2px_6px_#163d700f]">
+        {% if item.role == "seller" %}
+            <img src="{% static 'images/homepage/package.svg' %}" alt="">Menjual ke {{ item.partner }}
+        {% else %}
+            <span class="size-4 bg-ink mask-[url(../images/landing/shopping-bag.svg)] mask-contain"></span>
+            Membeli dari {{ item.partner }}
+        {% endif %}
+    </span>
+    <div class="px-[22px] py-5 phone:max-tablet:px-4 max-phone:min-w-0 max-phone:flex-1 max-phone:p-0">
+        <p class="mb-[5px] text-xs font-medium tracking-[-.1px] text-[#576983] phone:hidden">
+            {% if item.role == "seller" %}Penjual{% else %}Pembeli{% endif %} · {{ item.updated }}
+        </p>
+        <div class="flex items-center justify-between gap-2">
+            <div>
+                <h3 class="text-[23px]/7 font-bold tracking-[-.65px] wrap-anywhere phone:max-tablet:text-xl
+                           max-phone:text-[17px]/[21px] max-phone:tracking-[-.5px]">{{ item.name }}</h3>
+                <p class="mt-1 text-[17px]/[23px] font-medium tracking-[-.18px] text-muted max-phone:mt-px max-phone:text-sm/[19px]">{{ item.price }}</p>
+            </div>
+            <img class="rounded-full bg-[#f0f5ff] p-2.5 max-phone:hidden" src="{% static 'images/homepage/arrow-right.svg' %}" alt="">
+        </div>
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#e6ebf3] pt-4 text-sm tracking-[-.1px]
+                    max-phone:mt-[5px] max-phone:border-0 max-phone:pt-0">
+            <span class="transaction-status" data-state="{{ item.state }}">{{ item.status }}</span>
+            <span class="max-phone:hidden text-[#576983]">{{ item.updated }}</span>
+        </div>
+    </div>
+    <img class="phone:hidden" src="{% static 'images/homepage/mobile-chevron-right.svg' %}" alt="">
+    <span class="pointer-events-none absolute inset-0 rounded-[inherit] border border-[#dfe6f0]"></span>
+</li>

@@ -1,5 +1,26 @@
+from collections import Counter
+
 from django.conf import settings
 from django.shortcuts import redirect, render
+
+
+EXAMPLE_TRANSACTIONS = (
+    {
+        "name": "Nike Air Force 1", "price": "Rp650.000", "image": "shoes",
+        "role": "seller", "partner": "Jehezkiel", "updated": "10 menit lalu",
+        "status": "Menunggu pembeli", "state": "waiting",
+    },
+    {
+        "name": "Fujifilm X-T30", "price": "Rp8.500.000", "image": "camera",
+        "role": "buyer", "partner": "Nicco", "updated": "2 jam lalu",
+        "status": "Dalam pengiriman", "state": "shipping",
+    },
+    {
+        "name": "Kemeja Oxford Biru", "price": "Rp175.000", "image": "shirt",
+        "role": "seller", "partner": "Alfan", "updated": "Kemarin",
+        "status": "Draf pribadi", "state": "draft",
+    },
+)
 
 
 def _can_open_homepage(request):
@@ -16,4 +37,13 @@ def homepage(request):
     if not _can_open_homepage(request):
         return redirect("landing")
 
-    return render(request, "core/homepage.html", {"display_name": "Rani"})
+    counts = Counter(item["role"] for item in EXAMPLE_TRANSACTIONS)
+    return render(request, "core/homepage.html", {
+        "display_name": "Rani",
+        "transactions": EXAMPLE_TRANSACTIONS,
+        "filters": [
+            ("all", "Semua", counts.total()),
+            ("seller", "Penjual", counts["seller"]),
+            ("buyer", "Pembeli", counts["buyer"]),
+        ],
+    })

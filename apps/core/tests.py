@@ -1,4 +1,5 @@
 from html.parser import HTMLParser
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.templatetags.static import static
@@ -106,6 +107,7 @@ class HomepageTests(TestCase):
         self.assertContains(landing, '<a href="/beranda/">Masuk</a>', html=True)
         response = self.client.get(reverse("homepage"))
         self.assertContains(response, "Rani")
+        self.assertContains(response, "Nike Air Force 1")
         self.assertFalse(response.wsgi_request.user.is_authenticated)
 
     @override_settings(DEBUG=True)
@@ -137,6 +139,36 @@ class HomepageTests(TestCase):
             self.assertContains(response, text)
         self.assertContains(response, 'id="mulai-transaksi"')
         self.assertContains(response, 'href="#mulai-transaksi"')
+
+    def test_example_transactions(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("homepage"))
+        self.assertContains(response, 'href="#transaksi"')
+        self.assertContains(response, 'data-role="seller"', count=2)
+        self.assertContains(response, 'data-role="buyer"', count=1)
+        for text in (
+            "Nike Air Force 1", "Rp650.000", "Menunggu pembeli",
+            "Fujifilm X-T30", "Rp8.500.000", "Dalam pengiriman",
+            "Kemeja Oxford Biru", "Rp175.000", "Draf pribadi",
+        ):
+            self.assertContains(response, text, count=1)
+
+    def test_empty_transactions(self):
+        self.client.force_login(self.user)
+        with patch("apps.core.views.EXAMPLE_TRANSACTIONS", ()):
+            response = self.client.get(reverse("homepage"))
+        self.assertContains(response, "Belum ada transaksi.")
+        self.assertNotContains(response, "data-role=")
+
+    def test_role_filters_reflect_available_transactions(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("homepage"))
+        self.assertEqual(response.context["filters"], [
+            ("all", "Semua", 3), ("seller", "Penjual", 2), ("buyer", "Pembeli", 1),
+        ])
+        self.assertContains(response, 'aria-pressed="true"', count=1)
+        self.assertContains(response, 'aria-pressed="false"', count=2)
+        self.assertContains(response, static("js/homepage.js"))
 
     def test_phone_actions_and_navigation(self):
         self.client.force_login(self.user)

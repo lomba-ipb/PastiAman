@@ -51,4 +51,24 @@
             max-tablet:px-3 max-tablet:text-[15px] max-phone:min-h-[47px] max-phone:flex-1
             max-phone:gap-2 max-phone:px-0 max-[361px]:gap-1 max-[361px]:text-[13px];
     }
+
+    .role-filter {
+        @apply flex min-h-11 items-center justify-center gap-2 rounded-full px-[17px] font-semibold
+            tracking-[-.15px] text-muted inset-ring inset-ring-[#d9e2ef] enabled:hover:inset-ring-brand
+            disabled:opacity-60 aria-pressed:bg-brand aria-pressed:text-white aria-pressed:inset-ring-0
+            max-tablet:min-h-10 max-tablet:grow max-tablet:gap-[7px] max-tablet:px-1 max-tablet:text-sm
+            max-[361px]:gap-1 max-[361px]:text-[13px];
+
+        span { @apply grid size-[22px] place-items-center rounded-full bg-[#eef2f8] text-[13px] font-bold max-tablet:size-5 max-tablet:text-xs; }
+        &[aria-pressed="true"] span { @apply bg-white/20; }
+    }
+
+    .transaction-status {
+        @apply inline-flex min-h-7 items-center gap-[7px] rounded-full bg-[#eff2f7] px-2.5
+            font-semibold text-[#475973] before:size-[7px] before:rounded-full before:bg-[#738198]
+            max-phone:min-h-[22px] max-phone:gap-[5px] max-phone:px-2 max-phone:text-xs max-phone:before:size-1.5;
+
+        &[data-state="waiting"] { @apply bg-[#fff4db] text-[#904e02] before:bg-[#e99514]; }
+        &[data-state="shipping"] { @apply bg-[#eaf2ff] text-[#124cbd] before:bg-brand; }
+    }
 }
