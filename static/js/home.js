@@ -27,8 +27,8 @@ function updateGallery() {
     const total = gallery.children.length;
     const visible = Number(getComputedStyle(gallery).getPropertyValue("--count"));
     const first = Math.round(gallery.scrollLeft / stepWidth());
-    previous.disabled = first === 0;
-    next.disabled = first + visible >= total;
+    previous.setAttribute("aria-disabled", first === 0);
+    next.setAttribute("aria-disabled", first + visible >= total);
     const range = visible === 1 ? first + 1 : `${first + 1}–${first + visible}`;
     statusText.value = `${range} dari ${total}`;
     statusText.style.setProperty("--start", 100 * first / (total - visible) + "%");
@@ -36,6 +36,9 @@ function updateGallery() {
 }
 
 function move(direction) {
+    const arrow = direction < 0 ? previous : next;
+    if (arrow.getAttribute("aria-disabled") === "true") return;
+
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     gallery.scrollBy({ left: direction * stepWidth(), behavior: reduced ? "instant" : "smooth" });
 }

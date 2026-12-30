@@ -27,6 +27,11 @@ class HomepageTests(SimpleTestCase):
             self.assertContains(response, f'id="{section}"', count=1)
             self.assertContains(response, f'href="#{section}"', count=2)
 
+    def test_gallery_renders_arrow_availability(self):
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, 'aria-label="Sebelumnya" aria-disabled="true"', count=1)
+        self.assertContains(response, 'aria-label="Berikutnya" aria-disabled="false"', count=1)
+
     @override_settings(SUPABASE_URL="")
     def test_below_the_fold_images_have_lazy_responsive_sources(self):
         response = self.client.get(reverse("home"))

@@ -154,11 +154,11 @@
     }
 
     .guide-arrow {
-        @apply size-12 rounded-full bg-brand bg-center bg-no-repeat enabled:hover:bg-[#1348b2];
+        @apply size-12 rounded-full bg-brand bg-center bg-no-repeat not-aria-disabled:hover:bg-[#1348b2];
         background-image: url("../images/home/next.svg");
 
-        &:disabled {
-            @apply bg-[#f1f5fb];
+        &[aria-disabled="true"] {
+            @apply cursor-default bg-[#f1f5fb];
             background-image: url("../images/home/prev.svg");
         }
     }

@@ -60,8 +60,7 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    ```
 
    Tambahkan `--watch` untuk membangun ulang stylesheet saat template atau
-   `styles/home.css` berubah. Untuk deployment, jalankan perintah build sebelum
-   mengumpulkan aset dengan `collectstatic`.
+   `styles/home.css` berubah.
 
 5. Jalankan migrasi basis data:
 
@@ -76,3 +75,9 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    ```
 
 7. Buka <http://127.0.0.1:8000> di browser.
+
+## Deployment
+
+The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
+to generate the homepage stylesheet before Vercel runs Django's `collectstatic`.
+For other hosts, run the Tailwind command in step 4 before `collectstatic`.

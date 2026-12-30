@@ -102,9 +102,9 @@
             </li>
         </ol>
         <div class="mt-6 flex items-center justify-center gap-[22px] phone:mt-[42px]" data-gallery-controls>
-            <button class="guide-arrow enabled:rotate-180" aria-label="Sebelumnya" disabled></button>
+            <button class="guide-arrow not-aria-disabled:rotate-180" aria-label="Sebelumnya" aria-disabled="true"></button>
             <output class="guide-progress min-w-[88px] text-center font-semibold" aria-live="polite">1–3 dari 4</output>
-            <button class="guide-arrow disabled:rotate-180" aria-label="Berikutnya"></button>
+            <button class="guide-arrow aria-disabled:rotate-180" aria-label="Berikutnya" aria-disabled="false"></button>
         </div>
     </section>
     <section class="bg-[#eff6ff] py-14 tablet:py-[124px]" id="contoh-kasus">
