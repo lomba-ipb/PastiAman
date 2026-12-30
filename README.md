@@ -39,7 +39,7 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    ```
 
    Kosongkan `SUPABASE_URL` untuk memakai gambar lokal. Untuk Supabase,
-   unggah semua WebP dari `static/images/home/` ke folder `home/` di bucket
+   unggah semua WebP dari `static/images/landing/` ke folder `landing/` di bucket
    publik `assets`, lalu isi `SUPABASE_URL` dengan URL proyek tanpa garis
    miring di akhir. Gambar publik dapat dimuat tanpa `SUPABASE_SECRET_KEY`.
    Simpan foto transaksi di bucket privat `evidence`.
@@ -56,11 +56,11 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    Buat stylesheet halaman utama dengan perintah berikut:
 
    ```bash
-   ./tailwindcss --input styles/home.css --output static/css/home-tailwind.css --minify
+   ./tailwindcss --input styles/landing.css --output static/css/landing-tailwind.css --minify
    ```
 
    Tambahkan `--watch` untuk membangun ulang stylesheet saat template atau
-   `styles/home.css` berubah.
+   `styles/landing.css` berubah.
 
 5. Jalankan migrasi basis data:
 
@@ -79,5 +79,5 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
-to generate the homepage stylesheet before Vercel runs Django's `collectstatic`.
+to generate the landing page stylesheet before Vercel runs Django's `collectstatic`.
 For other hosts, run the Tailwind command in step 4 before `collectstatic`.

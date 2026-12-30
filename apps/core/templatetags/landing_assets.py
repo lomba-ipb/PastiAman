@@ -7,22 +7,22 @@ register = template.Library()
 
 
 @register.simple_tag
-def home_image(filename):
+def landing_image(filename):
     if not settings.SUPABASE_URL:
-        return static(f"images/home/{filename}")
+        return static(f"images/landing/{filename}")
 
     bucket = settings.SUPABASE_ASSETS_BUCKET
-    return f"{settings.SUPABASE_URL}/storage/v1/object/public/{bucket}/home/{filename}"
+    return f"{settings.SUPABASE_URL}/storage/v1/object/public/{bucket}/landing/{filename}"
 
 
 @register.simple_tag
-def home_photo_sources(name, small_width, large_width):
+def landing_photo_sources(name, small_width, large_width):
     small = f"{name}-{small_width}.webp"
     large = f"{name}-{large_width}.webp"
-    src = home_image(small)
-    srcset = f"{src} {small_width}w, {home_image(large)} {large_width}w"
-    local_src = static(f"images/home/{small}")
-    local_large_src = static(f"images/home/{large}")
+    src = landing_image(small)
+    srcset = f"{src} {small_width}w, {landing_image(large)} {large_width}w"
+    local_src = static(f"images/landing/{small}")
+    local_large_src = static(f"images/landing/{large}")
     local_srcset = f"{local_src} {small_width}w, {local_large_src} {large_width}w"
     return format_html(
         'src="{}" srcset="{}" data-fallback-src="{}" data-fallback-srcset="{}"',
