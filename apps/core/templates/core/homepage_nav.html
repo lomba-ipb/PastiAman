@@ -1,0 +1,25 @@
+{% load static %}
+<header id="top" class="tablet:border-b border-[#e5ebf5]">
+    <div class="home-container flex h-[88px] max-tablet:h-[72px] items-center justify-between">
+        <a href="#top"><img class="max-tablet:w-[142px] max-[361px]:w-[120px]" src="{% static 'images/landing/logo.svg' %}" width="173" height="32" alt="PastiAman"></a>
+        <nav aria-label="Utama" class="mr-auto ml-16 flex h-full gap-10 max-laptop:ml-7 max-laptop:gap-5 max-tablet:hidden text-[17px] font-medium tracking-[-.25px] text-muted">
+            <a href="#top" aria-current="page" class="grid items-center font-bold text-brand shadow-[inset_0_-3px]">Beranda</a>
+            <button disabled>Riwayat</button>
+            <a class="grid items-center" href="{% url 'landing' %}#tanya-jawab">Bantuan</a>
+        </nav>
+        <div class="flex items-center gap-6 max-tablet:gap-4 max-[361px]:gap-2 font-semibold tracking-[-.2px]">
+            <button disabled class="flex items-center gap-2 text-brand">
+                <img class="max-tablet:hidden" src="{% static 'images/homepage/link2.svg' %}" alt="">
+                <span class="max-tablet:hidden">Buka undangan</span>
+                <img class="tablet:hidden" src="{% static 'images/homepage/mobile-link2.svg' %}" alt="">
+                <span class="text-sm tablet:hidden">Undangan</span>
+            </button>
+            <span class="h-7 w-px bg-panel max-tablet:hidden"></span>
+            <button disabled class="flex items-center gap-2.5 text-[17px]" aria-label="Profil {{ display_name }}">
+                <img class="rounded-full max-tablet:size-9" src="{% static 'images/homepage/avatar.webp' %}" width="40" height="40" alt="">
+                <span class="max-w-36 truncate max-laptop:max-w-16 max-tablet:hidden">{{ display_name }}</span>
+                <img class="max-tablet:hidden" src="{% static 'images/homepage/chevron-down.svg' %}" alt="">
+            </button>
+        </div>
+    </div>
+</header>

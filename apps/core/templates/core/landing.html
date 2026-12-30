@@ -12,7 +12,11 @@
         <header class="landing-container landing-bar tablet:h-[100px]">
             {% include "core/landing_nav.html" with label="Utama" %}
             <div class="flex items-center gap-3.5 text-sm/[1.5] phone:gap-7 phone:text-base">
-                <button disabled>Masuk</button>
+                {% if can_open_homepage %}
+                    <a href="{% url 'homepage' %}">Masuk</a>
+                {% else %}
+                    <button disabled>Masuk</button>
+                {% endif %}
                 <button class="h-[38px] w-[72px] rounded-full bg-ink text-white phone:h-12 phone:w-[114px]" disabled>Daftar</button>
             </div>
         </header>

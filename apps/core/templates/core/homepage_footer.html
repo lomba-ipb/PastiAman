@@ -1,0 +1,30 @@
+{% load static %}
+<footer class="border-t border-[#e0e9f6] bg-[#f5f9ff]">
+    <div class="home-container py-7 max-tablet:pt-[22px] max-tablet:pb-4">
+        <div class="flex items-center justify-between border-b border-[#d8e2ef] pb-[22px] max-tablet:pb-4 font-semibold tracking-[-.25px]">
+            <a class="grid h-[50px] max-tablet:h-11 items-center" href="#top">
+                <img class="max-tablet:w-[142px] max-[361px]:w-[120px]" src="{% static 'images/landing/logo.svg' %}" width="173" height="32" alt="PastiAman">
+            </a>
+            <nav aria-label="Kaki halaman" class="flex gap-9 max-tablet:hidden">
+                <a href="#mulai-transaksi">Mulai transaksi</a>
+                <a href="#transaksi">Transaksi saya</a>
+            </nav>
+            <a class="github-link flex h-[46px] items-center gap-2.5 rounded-full border border-[#becde1] bg-white px-[18px]
+                      max-tablet:h-[42px] max-tablet:px-4 max-tablet:text-[15px]"
+               href="https://github.com/lomba-ipb/PastiAman" target="_blank" rel="noopener">
+                <span class="max-tablet:hidden">Lihat di GitHub</span>
+                <span class="tablet:hidden">GitHub</span>
+            </a>
+        </div>
+        <div class="mt-[22px] flex items-center justify-between font-medium tracking-[-.13px] text-[#51647d]
+                    max-tablet:mt-4 max-tablet:flex-col max-tablet:items-start max-tablet:gap-1.5 max-tablet:text-sm/[21px]">
+            <p>Karya tim <b class="text-ink">Aura Punten</b> untuk lomba Software Development di <b class="text-ink">IPB Tech League 2026</b>.</p>
+            <div class="flex items-center justify-between max-tablet:h-11 max-tablet:w-full">
+                <small class="text-[15px] max-tablet:text-[13px]">© 2026 PastiAman</small>
+                <a class="flex items-center gap-1.5 font-semibold text-brand tablet:hidden" href="#top">
+                    Kembali ke atas <img class="rotate-180" src="{% static 'images/homepage/mobile-chevron-up.svg' %}" alt="">
+                </a>
+            </div>
+        </div>
+    </div>
+</footer>

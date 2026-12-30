@@ -75,6 +75,9 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    ```
 
 7. Buka <http://127.0.0.1:8000> di browser.
+   Dengan `DEBUG=True` di komputer yang menjalankan server, klik **Masuk** untuk
+   melihat data contoh di `/beranda/` tanpa membuat sesi login. Di luar pratinjau
+   lokal ini, pengunjung tanpa sesi akan kembali ke landing page.
 
 ## Deployment
 
