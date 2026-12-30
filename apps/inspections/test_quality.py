@@ -1,10 +1,15 @@
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
 from PIL import Image, ImageDraw, ImageFilter
 
 from .tools import check_image_quality
+
+TEST_DATA = Path(__file__).with_name("testdata")
+DAMAGED_SHOE = TEST_DATA / "generated-shoe-right.png"
+INTACT_SHOE = TEST_DATA / "generated-shoe-intact-right.png"
 
 
 def encode(image, image_format="PNG", **options):
@@ -78,13 +83,19 @@ class ImageQualityTests(SimpleTestCase):
         self.assertEqual(result.brightness, 127.5)
 
     def test_blur_reduces_sharpness_and_only_triggers_a_warning(self):
-        image = striped_photo()
-        sharp = check_image_quality(encode(image))
-        blurred = check_image_quality(encode(image.filter(ImageFilter.GaussianBlur(6))))
-        self.assertLess(blurred.sharpness, sharp.sharpness)
-        self.assertEqual(blurred.issues, ("POSSIBLE_BLUR",))
-        self.assertTrue(blurred.is_usable)
-        self.assertTrue(blurred.needs_review)
+        for name, data in (
+            ("stripes", encode(striped_photo())),
+            ("damaged shoe", DAMAGED_SHOE.read_bytes()),
+            ("intact shoe", INTACT_SHOE.read_bytes()),
+        ):
+            with self.subTest(image=name), Image.open(BytesIO(data)) as image:
+                sharp = check_image_quality(data)
+                blurred = check_image_quality(encode(image.filter(ImageFilter.GaussianBlur(6))))
+                self.assertEqual(sharp.issues, ())
+                self.assertLess(blurred.sharpness, sharp.sharpness)
+                self.assertEqual(blurred.issues, ("POSSIBLE_BLUR",))
+                self.assertTrue(blurred.is_usable)
+                self.assertTrue(blurred.needs_review)
 
     def test_exposure_warnings_are_advisory_and_exclude_the_boundaries(self):
         for level, warnings in (

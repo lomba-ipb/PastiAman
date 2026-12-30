@@ -82,8 +82,9 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
 ## Photo quality checks
 
 Install the pinned requirements above to include Pillow. Run
-`python manage.py test apps.inspections.test_quality` to test with images generated
-in memory. No photo files, storage credentials or Gemini key are required.
+`python manage.py test apps.inspections.test_quality` to test with synthetic
+patterns and the intact and damaged AI-generated shoes in `apps/inspections/testdata/`. The blur
+test applies a Gaussian blur in memory. No credentials are required.
 
 `check_image_quality(image_bytes)` accepts still JPEG and PNG files up to 10 MiB
 and 20 megapixels. Unreadable, unsupported or oversized images and photos with a
@@ -95,7 +96,10 @@ tested on real shoe photos.
 
 Run `python manage.py test apps.inspections.test_gemini apps.inspections.test_defects`
 after installing the requirements. Tests use generated photos and a mock HTTP
-transport, with no API key.
+transport, with no API key. The tests crop the intact shoe in memory to compare
+an off-center but complete view with a view missing the toe. Pillow measures
+image quality. The framing decisions, canvas tear and toe scuff are hand-written
+mock observations. These tests do not measure model accuracy.
 
 The internal `inspect_photo_view` function sends one authorized JPEG or PNG to
 Gemini per attempt. Set `GEMINI_API_KEY` on the server for live use. The default

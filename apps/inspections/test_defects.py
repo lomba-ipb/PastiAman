@@ -1,8 +1,13 @@
 import json
+from base64 import b64decode
+
+from PIL import Image
 
 from integrations import gemini
 
 from .test_gemini import MockGeminiTestCase
+from .test_quality import DAMAGED_SHOE, INTACT_SHOE, encode
+from .tools import check_image_quality, inspect_photo_view
 
 
 class PresellDefectTests(MockGeminiTestCase):
@@ -14,6 +19,60 @@ class PresellDefectTests(MockGeminiTestCase):
             "description": "Terlihat goresan tipis di dekat ujung sol.",
             "visibility": "CLEAR",
         }
+
+    def inspect_right_view(self, photo):
+        result = inspect_photo_view("shoes", "right", photo)
+        request, = self.requests
+        body = json.loads(request.content)
+        self.assertIn("right", body["system_instruction"])
+        self.assertEqual(b64decode(body["input"][0]["content"][0]["data"]), photo)
+        self.assertEqual(result.observed_angle, "right")
+        return result
+
+    def test_damaged_shoe_with_mocked_tear_and_scuff(self):
+        self.answer.update(
+            observed_angle="right",
+            observation="Sisi kanan sepatu terlihat jelas.",
+            defects=[
+                {
+                    "type": "TEAR",
+                    "location": "Kanvas samping di atas sol depan",
+                    "description": "Sobekan mendatar memperlihatkan lapisan dalam dan benang lepas.",
+                    "visibility": "CLEAR",
+                },
+                {
+                    "type": "SCUFF",
+                    "location": "Karet putih di ujung sepatu",
+                    "description": "Terlihat bekas gesekan berwarna abu-abu.",
+                    "visibility": "CLEAR",
+                },
+            ],
+        )
+        result = self.inspect_right_view(DAMAGED_SHOE.read_bytes())
+        self.assertEqual([defect.type for defect in result.defects], ["TEAR", "SCUFF"])
+
+    def test_intact_shoe_framing_with_mocked_view_assessments(self):
+        with Image.open(INTACT_SHOE) as image:
+            # Remove only the top margin, then separately remove the front third.
+            off_center = image.crop((0, 180, image.width, image.height))
+            toe_cut_off = image.crop((0, 0, image.width * 2 // 3, image.height))
+
+        for name, photo, sufficient, observation in (
+            ("full", INTACT_SHOE.read_bytes(), True, "Tidak tampak kerusakan pada sisi kanan."),
+            ("off-center", encode(off_center), True, "Sisi kanan terlihat utuh di bagian atas foto."),
+            ("cut off", encode(toe_cut_off), False, "Ujung sepatu terpotong. Foto ulang sisi kanan."),
+        ):
+            with self.subTest(framing=name):
+                self.requests.clear()
+                self.assertEqual(check_image_quality(photo).issues, ())
+                self.answer.update(
+                    observed_angle="right", evidence_sufficient=sufficient,
+                    observation=observation, defects=[],
+                )
+                result = self.inspect_right_view(photo)
+                self.assertEqual(result.evidence_sufficient, sufficient)
+                self.assertEqual(result.defects, [])
+                self.assertEqual(result.observation, observation)
 
     def test_single_scratch_and_view_are_checked_in_one_request(self):
         self.answer["defects"] = [self.scratch]
