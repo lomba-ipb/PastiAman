@@ -21,7 +21,7 @@ class ImageParser(HTMLParser):
 class LandingPageTests(SimpleTestCase):
     def test_public_landing_page(self):
         response = self.client.get(reverse("landing"))
-        self.assertTemplateUsed(response, "core/landing.html")
+        self.assertTemplateUsed(response, "core/landing/index.html")
         self.assertContains(response, 'lang="id"')
         stylesheet = static("css/landing-tailwind.css")
         self.assertContains(response, f'href="{stylesheet}"', count=1)
@@ -125,7 +125,7 @@ class HomepageTests(TestCase):
     def test_member_gets_homepage_with_placeholder_profile(self):
         self.client.force_login(self.user)
         response = self.client.get(reverse("homepage"))
-        self.assertTemplateUsed(response, "core/homepage.html")
+        self.assertTemplateUsed(response, "core/homepage/index.html")
         self.assertContains(response, 'lang="id"')
         self.assertContains(response, 'aria-current="page"')
         self.assertContains(response, "Rani")
