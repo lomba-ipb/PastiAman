@@ -51,7 +51,8 @@ class MockGeminiTestCase(SimpleTestCase):
         if self.code == 0:
             raise httpx2.ReadTimeout("private details", request=request)
         if self.code != 200:
-            return httpx2.Response(self.code, json={"error": {"message": "private details"}})
+            headers = {"Retry-After": self.retry_after} if hasattr(self, "retry_after") else {}
+            return httpx2.Response(self.code, headers=headers, json={"error": {"message": "private details"}})
         text = self.answer if isinstance(self.answer, str) else json.dumps(self.answer)
         output = {"type": "model_output", "content": [{"type": "text", "text": text}]}
         if self.step_error:

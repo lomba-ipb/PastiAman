@@ -89,11 +89,14 @@ class PresellExecutionTests(MockGeminiTestCase):
         self.assertFalse(self.requests)
 
     def test_missing_storage_pauses_without_requesting_a_retake(self):
-        for load in (Mock(side_effect=OSError("private signed URL")), {}.__getitem__, Mock(return_value=None)):
-            with self.subTest(load=load):
+        for load, code in (
+            (Mock(side_effect=OSError("private signed URL")), "EVIDENCE_UNAVAILABLE"),
+            ({}.__getitem__, "EVIDENCE_MISSING"), (Mock(return_value=None), "EVIDENCE_MISSING"),
+        ):
+            with self.subTest(code=code):
                 run = execute_presell_step("shoes", [DETAIL], {}, load)
                 self.assertEqual((run.step.tool, run.step.outcome), ("load_image", "FAILED"))
-                self.assertEqual(run.step.error_code, "EVIDENCE_UNAVAILABLE")
+                self.assertEqual(run.step.error_code, code)
                 self.assertEqual(run.plan.failed_evidence_ids, ("detail",))
                 self.assertFalse(run.plan.retakes)
                 self.assertNotIn("private", run.model_dump_json())

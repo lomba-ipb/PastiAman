@@ -172,6 +172,29 @@ or readiness for review. Calling again while paused returns `step=None`.
 Progress is in memory. Run `python manage.py test apps.inspections.test_execution`
 with mock storage and Gemini HTTP responses to exercise the sequence offline.
 
+### Resume a presell inspection
+
+Start with `PresellProgress(deal_id=..., revision_id=..., photos=tuple(photos))`
+from `apps.inspections.schemas`. In `apps.inspections.agent`, call
+`progress = resume_presell_inspection(progress, load_image)` once per attempt.
+Read `plan_presell_progress(progress)` for the current status and coverage.
+Keep checkpoints server-side. Use `model_dump_json()` and
+`PresellProgress.model_validate_json()` to round-trip trusted progress.
+The caller owns persistence, access checks and scheduling.
+
+For `RETRY_PENDING`, resume at or after `progress.retry.retry_at`. Early calls
+do no work. Temporary Gemini failures and storage outages allow three total
+attempts per photo, with 5 and 20 second waits or a longer HTTP Retry-After.
+Invalid model output allows two attempts. Report missing objects with
+`FileNotFoundError` or `KeyError`, temporary outages with other `OSError`s and
+denied access with `PermissionDenied`. Missing objects and configuration errors stop.
+
+For an authorized successor revision, call `update_presell_evidence(progress,
+photos, deal_id=..., previous_revision_id=..., revision_id=...)` with the full
+active set. Keep IDs only for unchanged originals. Retain the old checkpoint
+for prior findings. The new checkpoint keeps step history and drops superseded
+assessments. Run `python manage.py test apps.inspections.test_progress` offline.
+
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`

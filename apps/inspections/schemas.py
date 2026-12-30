@@ -1,8 +1,7 @@
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from apps.evidence.angles import ShoeAngle, ShoeRegion
 
@@ -103,7 +102,7 @@ class InspectionPhoto(BaseModel, strict=True, frozen=True, extra="forbid", str_s
 LocalRejectionReason = Literal["INVALID_IMAGE", "IMAGE_TOO_LARGE", "LOW_RESOLUTION"]
 FailureCode = Literal[
     "EVIDENCE_UNAVAILABLE", "PROVIDER_UNAVAILABLE", "PROVIDER_CONFIGURATION",
-    "INVALID_PROVIDER_RESPONSE", "PROVIDER_ERROR",
+    "INVALID_PROVIDER_RESPONSE", "PROVIDER_ERROR", "EVIDENCE_MISSING",
 ]
 
 
@@ -113,6 +112,7 @@ class PhotoRejection(_InspectionOutput):
 
 class InspectionFailure(_InspectionOutput):
     error_code: FailureCode
+    retry_after: int | AwareDatetime | None = None
 
 
 InspectionResult = VisualInspectionResult | DefectCloseupResult | PhotoRejection | InspectionFailure
@@ -123,7 +123,7 @@ class PhotoRetake(InspectionPhoto):
 
 
 class PresellPlan(_InspectionOutput):
-    status: Literal["PENDING", "IN_PROGRESS", "NEEDS_EVIDENCE", "READY_FOR_REVIEW", "FAILED"]
+    status: Literal["PENDING", "IN_PROGRESS", "RETRY_PENDING", "NEEDS_EVIDENCE", "READY_FOR_REVIEW", "FAILED"]
     next_action: Literal["INSPECT_VIEW", "INSPECT_CLOSEUP", "REQUEST_VIEW", "READY_FOR_REVIEW"] | None
     target_evidence_id: str | None = None
     target_angle: ShoeAngle | None = None
@@ -145,7 +145,7 @@ class InspectionStep(_InspectionOutput):
     tool: Literal["load_image", "inspect_photo_view", "inspect_defect_closeup"]
     evidence_id: str
     angle: ShoeAngle | None
-    started_at: datetime
+    started_at: AwareDatetime
     duration_ms: int = Field(ge=0)
     outcome: Literal["SUCCEEDED", "RETAKE_REQUIRED", "FAILED"]
     defect_count: int = Field(ge=0)
@@ -157,3 +157,25 @@ class StepExecutionResult(_InspectionOutput):
     step: InspectionStep | None
     results: dict[str, InspectionResult]
     plan: PresellPlan
+
+
+class PendingRetry(_InspectionOutput):
+    evidence_id: str
+    attempts: int = Field(ge=1, le=2)
+    max_attempts: int = Field(ge=2, le=3)
+    error_code: FailureCode
+    failed_at: AwareDatetime
+    retry_at: AwareDatetime
+
+
+class PresellProgress(_InspectionOutput):
+    """Server-owned checkpoint. Derive coverage from active results after restoring."""
+
+    deal_id: str = Field(min_length=1)
+    revision_id: str = Field(min_length=1)
+    category: Literal["shoes"] = "shoes"
+    photos: tuple[InspectionPhoto, ...]
+    results: dict[str, InspectionResult] = Field(default_factory=dict)
+    steps: tuple[InspectionStep, ...] = ()
+    retry: PendingRetry | None = None
+    retired_ids: frozenset[str] = frozenset()

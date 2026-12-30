@@ -1,8 +1,10 @@
 """One stateless Gemini request per inspection attempt."""
 
 from base64 import b64encode
+from datetime import UTC, datetime
 
 from django.conf import settings
+from django.utils.http import parse_http_date_safe
 from google import genai
 from google.genai import _interactions as errors
 
@@ -17,6 +19,21 @@ class GeminiConfigurationError(GeminiError):
 
 class GeminiUnavailable(GeminiError):
     """Transient failure. A later attempt may succeed."""
+
+    def __init__(self, message: str, retry_after: int | datetime | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def _retry_after(error: errors.APIError) -> int | datetime | None:
+    response = getattr(error, "response", None)
+    if response is None:
+        return None
+    value = response.headers.get("Retry-After", "").strip()
+    if value.isascii() and value.isdecimal() and len(value) <= 10:
+        return int(value)
+    timestamp = parse_http_date_safe(value)
+    return datetime.fromtimestamp(timestamp, UTC) if timestamp and timestamp > 0 else None
 
 
 class InvalidGeminiResponse(GeminiError):
@@ -48,7 +65,7 @@ def request_image_json(data: bytes, mime_type: str, instruction: str, schema: di
         if exc.status_code in (400, 401, 403, 404):
             raise GeminiConfigurationError("Gemini rejected the request") from None
         if isinstance(exc, errors.APIConnectionError) or exc.status_code in (408, 429, 500, 502, 503, 504):
-            raise GeminiUnavailable("Gemini temporarily unavailable") from None
+            raise GeminiUnavailable("Gemini temporarily unavailable", _retry_after(exc)) from None
         raise InvalidGeminiResponse("Unexpected Gemini response") from None
 
     if getattr(result, "status", None) != "completed" or not result.output_text:

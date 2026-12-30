@@ -1,6 +1,7 @@
 """Plan or execute one presell action from authorized evidence."""
 
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime, timedelta
 from time import perf_counter_ns
 
 from django.core.exceptions import PermissionDenied
@@ -12,7 +13,8 @@ from integrations import gemini
 from . import tools
 from .schemas import (
     DefectCloseupResult, InspectionFailure, InspectionPhoto, InspectionResult, InspectionStep,
-    PhotoRejection, PhotoRetake, PresellPlan, StepExecutionResult, VisualInspectionResult,
+    PendingRetry, PhotoRejection, PhotoRetake, PresellPlan, PresellProgress,
+    StepExecutionResult, VisualInspectionResult,
 )
 
 PriorResults = Mapping[str, InspectionResult | gemini.GeminiError]
@@ -120,7 +122,7 @@ def plan_presell_inspection(
 
 def _provider_failure(error: gemini.GeminiError) -> InspectionFailure:
     if isinstance(error, gemini.GeminiUnavailable):
-        return InspectionFailure(error_code="PROVIDER_UNAVAILABLE")
+        return InspectionFailure(error_code="PROVIDER_UNAVAILABLE", retry_after=error.retry_after)
     if isinstance(error, gemini.GeminiConfigurationError):
         return InspectionFailure(error_code="PROVIDER_CONFIGURATION")
     if isinstance(error, gemini.InvalidGeminiResponse):
@@ -133,10 +135,12 @@ def _inspect_target(category: str, plan: PresellPlan, load_image: Callable[[str]
         data = load_image(plan.target_evidence_id)
     except (PermissionDenied, PermissionError):
         raise PermissionDenied from None
-    except (OSError, KeyError):
+    except (FileNotFoundError, KeyError):
         data = None
-    if not isinstance(data, bytes):
+    except OSError:
         return "load_image", InspectionFailure(error_code="EVIDENCE_UNAVAILABLE")
+    if not isinstance(data, bytes):
+        return "load_image", InspectionFailure(error_code="EVIDENCE_MISSING")
 
     try:
         if plan.next_action == "INSPECT_VIEW":
@@ -155,6 +159,8 @@ def execute_presell_step(
     photos: Iterable[InspectionPhoto],
     results: PriorResults,
     load_image: Callable[[str], bytes],
+    *,
+    now: datetime | None = None,
 ) -> StepExecutionResult:
     """Run at most one inspection. The loader must enforce actor and revision access."""
     photos = tuple(photos)
@@ -166,7 +172,7 @@ def execute_presell_step(
     if plan.next_action not in ("INSPECT_VIEW", "INSPECT_CLOSEUP"):
         return StepExecutionResult(step=None, results=updated, plan=plan)
 
-    started_at = timezone.now()
+    started_at = now or timezone.now()
     start = perf_counter_ns()
     tool, result = _inspect_target(category, plan, load_image)
     duration_ms = (perf_counter_ns() - start) // 1_000_000
@@ -187,3 +193,97 @@ def execute_presell_step(
     return StepExecutionResult(
         step=step, results=updated, plan=plan_presell_inspection(category, photos, updated),
     )
+
+
+_ATTEMPT_LIMITS = {"PROVIDER_UNAVAILABLE": 3, "EVIDENCE_UNAVAILABLE": 3, "INVALID_PROVIDER_RESPONSE": 2}
+
+
+def plan_presell_progress(progress: PresellProgress) -> PresellPlan:
+    plan = plan_presell_inspection(progress.category, progress.photos, progress.results)
+    retry = progress.retry
+    if retry is None:
+        return plan
+    if not progress.steps or plan.failed_evidence_ids != (retry.evidence_id,):
+        raise ValueError("Retry must target the failed photo")
+    last = progress.steps[-1]
+    failure = progress.results[retry.evidence_id]
+    if (
+        last.outcome != "FAILED" or last.error_code != retry.error_code
+        or retry.failed_at < last.started_at
+        or retry != _next_retry(progress.steps, failure, retry.failed_at)
+    ):
+        raise ValueError("Retry does not match inspection history")
+    return plan.model_copy(update={
+        "status": "RETRY_PENDING", "target_evidence_id": retry.evidence_id, "target_angle": last.angle,
+    })
+
+
+def _next_retry(
+    steps: tuple[InspectionStep, ...], failure: InspectionFailure, now: datetime,
+) -> PendingRetry | None:
+    key = steps[-1].evidence_id
+    attempts = sum(step.evidence_id == key for step in steps)
+    limit = _ATTEMPT_LIMITS.get(failure.error_code, 1)
+    if attempts >= limit:
+        return None
+    deadline = now + timedelta(seconds=(5, 20)[attempts - 1])
+    hint = failure.retry_after
+    if isinstance(hint, int):
+        hint = now + timedelta(seconds=hint)
+    return PendingRetry(
+        evidence_id=key, attempts=attempts, max_attempts=limit,
+        error_code=failure.error_code, failed_at=now, retry_at=max(deadline, hint or deadline),
+    )
+
+
+def resume_presell_inspection(
+    progress: PresellProgress, load_image: Callable[[str], bytes], *, now: datetime | None = None,
+) -> PresellProgress:
+    """Advance one authorized checkpoint without sleeping or repeating completed work."""
+    plan = plan_presell_progress(progress)
+    start = now or timezone.now()
+    if timezone.is_naive(start):
+        raise ValueError("An aware inspection time is required")
+    photos, results = progress.photos, progress.results
+    if progress.retry:
+        if start < progress.retry.retry_at:
+            return progress
+        # New evidence may precede the retry in capture order.
+        photos = tuple(p for p in photos if p.evidence_id == progress.retry.evidence_id)
+        results = {}
+    elif plan.next_action not in ("INSPECT_VIEW", "INSPECT_CLOSEUP"):
+        return progress
+    run = execute_presell_step(progress.category, photos, results, load_image, now=start)
+    steps = (*progress.steps, run.step)
+    result = run.results[run.step.evidence_id]
+    retry = _next_retry(steps, result, now or timezone.now()) if isinstance(result, InspectionFailure) else None
+    return progress.model_copy(update={
+        "results": progress.results | run.results, "steps": steps, "retry": retry,
+    })
+
+
+def update_presell_evidence(
+    progress: PresellProgress, photos: Iterable[InspectionPhoto], *,
+    deal_id: str, previous_revision_id: str, revision_id: str,
+) -> PresellProgress:
+    """Apply a server-authorized successor revision with immutable evidence IDs."""
+    if deal_id != progress.deal_id or previous_revision_id != progress.revision_id:
+        raise ValueError("Unrelated deal or stale revision")
+    if revision_id.strip() == previous_revision_id:
+        raise ValueError("Evidence changes require a new revision")
+    plan_presell_progress(progress)
+    previous = {p.evidence_id: p for p in progress.photos}
+    photos = tuple(photos)
+    active = {p.evidence_id for p in photos}
+    for photo in photos:
+        key = photo.evidence_id
+        if key in progress.retired_ids or (key in previous and photo != previous[key]):
+            raise ValueError("A replacement must have a new evidence ID")
+    revised = PresellProgress(
+        deal_id=deal_id, revision_id=revision_id, category=progress.category, photos=photos,
+        results={k: v for k, v in progress.results.items() if k in active},
+        steps=progress.steps, retired_ids=progress.retired_ids.union(previous.keys() - active),
+        retry=progress.retry if progress.retry and progress.retry.evidence_id in active else None,
+    )
+    plan_presell_progress(revised)
+    return revised
