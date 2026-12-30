@@ -1,0 +1,11 @@
+{% load static %}
+<a class="flex items-center gap-1 text-[21px] font-extrabold tracking-[-.88px] phone:gap-2 phone:text-[26px]" href="#top">
+    <img class="w-[26px] phone:w-auto" src="{% static 'images/home/logo.svg' %}" alt="">PastiAman
+</a>
+<nav class="order-1 flex w-full items-center justify-between gap-1.5 text-sm/[1.5]
+            phone:justify-center phone:gap-5 phone:text-base tablet:order-none tablet:w-auto wide:gap-10"
+     aria-label="{{ label }}">
+    <a href="#cara-kerja">Cara kerja</a>
+    <a href="#contoh-kasus">Contoh kasus</a>
+    <a href="#tanya-jawab">Tanya jawab</a>
+</nav>
