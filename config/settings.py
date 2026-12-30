@@ -33,6 +33,8 @@ ALLOWED_HOSTS = [
 ]
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+GEMINI_TIMEOUT_SECONDS = os.getenv("GEMINI_TIMEOUT_SECONDS", "20")
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")
 SUPABASE_ASSETS_BUCKET = os.getenv("SUPABASE_ASSETS_BUCKET", "assets")

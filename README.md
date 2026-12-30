@@ -91,6 +91,16 @@ short side below 480 px require replacement. Exposure and low edge detail only
 flag otherwise usable photos for review. These thresholds are provisional until
 tested on real shoe photos.
 
+## Gemini shoe view checks
+
+Run `python manage.py test apps.inspections.test_gemini` after installing the
+requirements. Tests use generated photos and a mock HTTP transport, with no API key.
+
+The internal `inspect_photo_view` function sends one authorized JPEG or PNG to
+Gemini per attempt. Set `GEMINI_API_KEY` on the server for live use. The default
+`GEMINI_MODEL` is `gemini-3.5-flash-lite` and `GEMINI_TIMEOUT_SECONDS` defaults to
+20 (allowed range 1–30). Provider errors are separate from retake recommendations.
+
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`

@@ -1,0 +1,136 @@
+import json
+from base64 import b64decode
+from unittest.mock import patch
+
+import httpx2
+from django.test import SimpleTestCase, override_settings
+from google.genai import Client
+from PIL import Image
+
+from integrations import gemini
+
+from .test_quality import encode, striped_photo
+from .tools import inspect_photo_view
+
+
+@override_settings(GEMINI_API_KEY="test-key", GEMINI_MODEL="test-model", GEMINI_TIMEOUT_SECONDS=7)
+class PhotoViewTests(SimpleTestCase):
+    def setUp(self):
+        self.photo = encode(striped_photo())
+        self.answer = {
+            "item_visible": True, "observed_angle": "sole",
+            "evidence_sufficient": True, "observation": "Sol bawah terlihat jelas.",
+        }
+        self.requests = []
+        self.status = "completed"
+        self.step_error = None
+        self.raw_body = None
+        self.code = 200
+
+        # Exercise SDK serialization and error handling without a network connection.
+        def offline_client(*, api_key, http_options):
+            http_options["client_args"] = {"transport": httpx2.MockTransport(self.respond)}
+            return Client(api_key=api_key, http_options=http_options)
+
+        self.client_factory = self.enterContext(
+            patch.object(gemini.genai, "Client", side_effect=offline_client)
+        )
+
+    def respond(self, request):
+        self.requests.append(request)
+        if self.raw_body is not None:
+            return httpx2.Response(200, content=self.raw_body, headers={"content-type": "application/json"})
+        if self.code == 0:
+            raise httpx2.ReadTimeout("private details", request=request)
+        if self.code != 200:
+            return httpx2.Response(self.code, json={"error": {"message": "private details"}})
+        text = self.answer if isinstance(self.answer, str) else json.dumps(self.answer)
+        output = {"type": "model_output", "content": [{"type": "text", "text": text}]}
+        if self.step_error:
+            output["error"] = self.step_error
+        return httpx2.Response(200, json={"status": self.status, "steps": [output]})
+
+    def inspect(self):
+        return inspect_photo_view("shoes", "sole", self.photo)
+
+    def test_matching_view_and_stateless_request(self):
+        result = self.inspect()
+        self.assertTrue(result.evidence_sufficient)
+        self.assertEqual(result.observation, "Sol bawah terlihat jelas.")
+        request, = self.requests
+        body = json.loads(request.content)
+        self.assertFalse(body["store"])
+        self.assertEqual(body["model"], "test-model")
+        self.assertEqual(request.extensions["timeout"]["read"], 7)
+        self.assertIn("sole", body["system_instruction"])
+        self.assertIn("observed_angle", body["response_format"]["schema"]["required"])
+        image = body["input"][0]["content"][0]
+        self.assertEqual(image["mime_type"], "image/png")
+        self.assertEqual(b64decode(image["data"]), self.photo)
+
+    def test_quality_warning_alone_does_not_block_jpeg(self):
+        self.photo = encode(Image.new("RGB", (640, 480)), "JPEG")
+        self.inspect()
+        image = json.loads(self.requests[0].content)["input"][0]["content"][0]
+        self.assertEqual(image["mime_type"], "image/jpeg")
+
+    def test_wrong_missing_or_unclear_view_requires_retake(self):
+        for visible, angle in ((True, "front"), (False, "unknown"), (True, "unknown"), (True, "sole")):
+            with self.subTest(visible=visible, angle=angle):
+                self.answer.update(item_visible=visible, observed_angle=angle,
+                                   evidence_sufficient=False, observation="Sol tidak terlihat jelas.")
+                self.assertFalse(self.inspect().evidence_sufficient)
+
+    def test_rejected_inputs_never_create_a_client(self):
+        for args in (("camera", "sole", self.photo), ("shoes", "side", self.photo),
+                     ("shoes", "sole", b"bad"), ("shoes", "sole", encode(striped_photo((200, 200))))):
+            with self.assertRaises(ValueError):
+                inspect_photo_view(*args)
+        self.client_factory.assert_not_called()
+
+    def test_invalid_and_contradictory_outputs_are_not_retake_requests(self):
+        valid = self.answer
+        for answer in (
+            "", "not JSON", {}, valid | {"approve": True}, valid | {"item_visible": "true"},
+            valid | {"observation": " "}, valid | {"observation": "a" * 501},
+            valid | {"observed_angle": "side"}, valid | {"observed_angle": "front"},
+            valid | {"observed_angle": "unknown"}, valid | {"item_visible": False},
+            valid | {"item_visible": False, "evidence_sufficient": False},
+        ):
+            with self.subTest(answer=answer), self.assertRaises(gemini.InvalidGeminiResponse):
+                self.answer = answer
+                self.inspect()
+
+    def test_incomplete_response_cannot_pass_even_with_valid_json(self):
+        self.status = "incomplete"
+        with self.assertRaises(gemini.InvalidGeminiResponse):
+            self.inspect()
+        self.assertEqual(len(self.requests), 1)
+
+    def test_output_step_error_overrides_valid_json(self):
+        self.step_error = {"code": 13, "message": "private details"}
+        with self.assertRaises(gemini.InvalidGeminiResponse):
+            self.inspect()
+
+    def test_malformed_interaction_is_a_provider_failure(self):
+        for body in (b"null", b"[]"):
+            with self.subTest(body=body), self.assertRaises(gemini.InvalidGeminiResponse):
+                self.raw_body = body
+                self.inspect()
+
+    @override_settings(GEMINI_API_KEY="")
+    def test_missing_key_fails_before_request(self):
+        with self.assertRaises(gemini.GeminiConfigurationError):
+            self.inspect()
+        self.client_factory.assert_not_called()
+
+    def test_api_failures_are_sanitized_and_never_retried_automatically(self):
+        for code in (0, 429, 503, 401, 403):
+            error = gemini.GeminiConfigurationError if code in (401, 403) else gemini.GeminiUnavailable
+            with self.subTest(code=code):
+                self.code = code
+                self.requests.clear()
+                with self.assertRaises(error) as caught:
+                    self.inspect()
+                self.assertNotIn("private details", str(caught.exception))
+                self.assertEqual(len(self.requests), 1)

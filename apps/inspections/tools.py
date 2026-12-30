@@ -1,11 +1,13 @@
 from collections.abc import Iterable
 
 from PIL import Image
+from pydantic import ValidationError
 
 from apps.evidence.angles import REQUIRED_ANGLES
+from integrations import gemini
 
-from . import quality
-from .schemas import CoverageResult, ImageQualityResult
+from . import prompts, quality
+from .schemas import CoverageResult, ImageQualityResult, VisualInspectionResult
 
 
 def check_photo_coverage(category: str, angles: Iterable[str]) -> CoverageResult:
@@ -63,3 +65,28 @@ def check_image_quality(image_bytes: bytes) -> ImageQualityResult:
         sharpness=sharpness,
         issues=tuple(issues),
     )
+
+
+def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -> VisualInspectionResult:
+    """Inspect one already-authorized photo. Reject invalid input before any API call."""
+    if category != "shoes" or expected_angle not in REQUIRED_ANGLES[category]:
+        raise ValueError("Unsupported category or photo angle")
+    if not check_image_quality(image_bytes).is_usable:
+        raise ValueError("Photo requires replacement")
+
+    # The quality check has verified the input is a still JPEG or PNG.
+    mime_type = "image/jpeg" if image_bytes.startswith(b"\xff\xd8") else "image/png"
+    raw = gemini.request_image_json(
+        image_bytes, mime_type, prompts.SHOE_VIEW.format(angle=expected_angle),
+        VisualInspectionResult.model_json_schema(),
+    )
+    try:
+        result = VisualInspectionResult.model_validate_json(raw)
+    except ValidationError:
+        raise gemini.InvalidGeminiResponse("Invalid photo inspection output") from None
+
+    if not result.item_visible and result.observed_angle != "unknown":
+        raise gemini.InvalidGeminiResponse("Angle reported for an absent item")
+    if result.evidence_sufficient and result.observed_angle != expected_angle:
+        raise gemini.InvalidGeminiResponse("Requested angle was not established")
+    return result
