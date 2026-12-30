@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% load static home_assets %}
+{% load static landing_assets %}
 {% block lang %}id{% endblock %}
 {% block title %}PastiAman — Sepakat dulu, baru kirim.{% endblock %}
 {% block extra_head %}
-<link rel="icon" href="{% static 'images/home/logo.svg' %}">
-<link rel="stylesheet" href="{% static 'css/home-tailwind.css' %}">
+<link rel="icon" href="{% static 'images/landing/logo.svg' %}">
+<link rel="stylesheet" href="{% static 'css/landing-tailwind.css' %}">
 {% endblock %}
 {% block content %}
 <main id="top">
-    <section class="home-hero">
-        <header class="home-container home-bar tablet:h-[100px]">
-            {% include "core/home_nav.html" with label="Utama" %}
+    <section class="landing-hero">
+        <header class="landing-container landing-bar tablet:h-[100px]">
+            {% include "core/landing_nav.html" with label="Utama" %}
             <div class="flex items-center gap-3.5 text-sm/[1.5] phone:gap-7 phone:text-base">
                 <button disabled>Masuk</button>
                 <button class="h-[38px] w-[72px] rounded-full bg-ink text-white phone:h-12 phone:w-[114px]" disabled>Daftar</button>
             </div>
         </header>
-        <div class="home-container pt-[38px] text-center tablet:pt-[30px] tablet:text-left laptop:pt-[clamp(45px,14.1vw-100px,155px)]">
+        <div class="landing-container pt-[38px] text-center tablet:pt-[30px] tablet:text-left laptop:pt-[clamp(45px,14.1vw-100px,155px)]">
             <h1 class="text-[min(13vw,64px)]/[1.052] [font-variation-settings:'opsz'_14,'wdth'_86] phone:text-[clamp(60px,6.667vw,96px)]/[1.052]">
                 Sepakat dulu,<br><span class="text-brand">baru kirim.</span>
             </h1>
@@ -25,27 +25,27 @@
                       wide:max-w-[min(487px,35vw)] wide:text-[21px]/8">
                 Jual beli lewat chat lebih tenang. Sepakati kondisi barang, lalu cocokkan fotonya saat paket tiba.
             </p>
-            {% include "core/home_actions.html" with in_hero=True %}
+            {% include "core/landing_actions.html" with in_hero=True %}
             <small class="mt-3.5 flex items-center justify-center gap-[5px] text-xs/[1.5] text-copy
                           phone:mt-[21px] phone:gap-2 phone:text-[15px] tablet:justify-start">
-                <img src="{% static 'images/home/lock.svg' %}" alt=""> Foto hanya bisa dilihat penjual dan pembeli.
+                <img src="{% static 'images/landing/lock.svg' %}" alt=""> Foto hanya bisa dilihat penjual dan pembeli.
             </small>
         </div>
         <div class="shoe-art">
             <picture>
-                <source media="(width > 550px)" srcset="{% home_image 'sky-1536.webp' %}"
-                        data-fallback-srcset="{% static 'images/home/sky-1536.webp' %}">
+                <source media="(width > 550px)" srcset="{% landing_image 'sky-1536.webp' %}"
+                        data-fallback-srcset="{% static 'images/landing/sky-1536.webp' %}">
                 <img class="absolute inset-x-0 bottom-0 -z-10 h-[94.12%] w-full"
-                     src="{% home_image 'sky-960.webp' %}"
-                     data-fallback-src="{% static 'images/home/sky-960.webp' %}" fetchpriority="high" alt="">
+                     src="{% landing_image 'sky-960.webp' %}"
+                     data-fallback-src="{% static 'images/landing/sky-960.webp' %}" fetchpriority="high" alt="">
             </picture>
-            <div class="shoe-callout top-[49.29%] left-[44.03%] h-[27.29%] w-[12.85%] bg-[url('../images/home/line.svg')]
+            <div class="shoe-callout top-[49.29%] left-[44.03%] h-[27.29%] w-[12.85%] bg-[url('../images/landing/line.svg')]
                         after:top-[82%] after:left-[78%] after:w-[20.54%]">
                 <span class="shoe-label translate-x-[10%] tablet:translate-x-0">
                     Ujung sepatu<strong class="block text-[13px] text-ink phone:text-base/[1.5] wide:text-lg/[1.5]">Lecet ringan</strong>
                 </span>
             </div>
-            <div class="shoe-callout top-[44.12%] left-[78.4%] h-[28.94%] w-[14.72%] bg-[url('../images/home/line2.svg')]
+            <div class="shoe-callout top-[44.12%] left-[78.4%] h-[28.94%] w-[14.72%] bg-[url('../images/landing/line2.svg')]
                         after:top-[10%] after:left-[22%] after:w-[18%]">
                 <span class="shoe-label top-[68%] left-0 phone:left-[14%] wide:min-w-[143px]">
                     Sol tumit<strong class="block text-[13px] text-ink phone:text-base/[1.5] wide:text-lg/[1.5]">Masih rapat</strong>
@@ -53,28 +53,28 @@
             </div>
         </div>
     </section>
-    <section class="home-container py-14 tablet:pt-[76px] tablet:pb-[70px]" id="cara-kerja">
+    <section class="landing-container py-14 tablet:pt-[76px] tablet:pb-[70px]" id="cara-kerja">
         <h2 class="mb-7 text-center text-[clamp(36px,4vw,56px)]/[1.11] phone:mb-12">Cara Kerja</h2>
         <ol class="grid snap-x snap-mandatory auto-cols-[calc((100%+24px)/var(--count)-24px)]
                    grid-flow-col gap-6 overflow-x-auto [counter-reset:step] [scrollbar-width:none]
                    [--count:1] phone:[--count:2] laptop:[--count:3]"
             tabindex="0" aria-label="Langkah transaksi">
             <li class="guide-step">
-                <img class="guide-image" {% home_photo_sources 'record' 480 960 %}
+                <img class="guide-image" {% landing_photo_sources 'record' 480 960 %}
                      sizes="(max-width: 660px) 90vw, (max-width: 1170px) 46vw, 400px"
                      width="480" height="320" loading="lazy" decoding="async" alt="Penjual memotret kemeja">
                 <h3 class="guide-title">Catat kondisi barang</h3>
                 <p>Penjual mengunggah foto dan mencatat kekurangan barang.</p>
             </li>
             <li class="guide-step">
-                <img class="guide-image" {% home_photo_sources 'agree' 480 960 %}
+                <img class="guide-image" {% landing_photo_sources 'agree' 480 960 %}
                      sizes="(max-width: 660px) 90vw, (max-width: 1170px) 46vw, 400px"
                      width="480" height="320" loading="lazy" decoding="async" alt="Pembeli meninjau undangan di ponsel">
                 <h3 class="guide-title">Sepakati sebelum dikirim</h3>
                 <p>Bagikan tautan lewat chat. Penjual dan pembeli menyetujui versi yang sama.</p>
             </li>
             <li class="guide-step">
-                <img class="guide-image" {% home_photo_sources 'arrival' 480 960 %}
+                <img class="guide-image" {% landing_photo_sources 'arrival' 480 960 %}
                      sizes="(max-width: 660px) 90vw, (max-width: 1170px) 46vw, 400px"
                      width="480" height="320" loading="lazy" decoding="async" alt="Pembeli memotret kemeja dalam paket">
                 <h3 class="guide-title">Foto ulang saat paket tiba</h3>
@@ -84,7 +84,7 @@
                 <div class="guide-image relative isolate bg-white">
                     <img class="absolute inset-0 -z-10 size-full rounded-[inherit] object-cover
                                 [mask-image:linear-gradient(90deg,black_49.6%,transparent_49.6%_50.4%,black_50.4%)]"
-                         {% home_photo_sources 'compare' 480 960 %}
+                         {% landing_photo_sources 'compare' 480 960 %}
                          sizes="(max-width: 660px) 90vw, (max-width: 1170px) 46vw, 400px"
                          width="480" height="320" loading="lazy" decoding="async" alt="">
                     <span class="comparison-label bottom-[6%] left-1/4 -translate-x-1/2 whitespace-nowrap">Sebelum dikirim</span>
@@ -94,7 +94,7 @@
                     <span class="comparison-marker top-[44%] left-[81.25%] aspect-square w-[12.5%] border-3 border-[#dc2626] bg-[#dc26260d]"
                           aria-hidden="true"></span>
                     <span class="comparison-marker top-[53%] left-1/2 size-[38px] -translate-1/2 border-white
-                                 bg-brand bg-[url('../images/home/scan.svg')] bg-center bg-no-repeat"
+                                 bg-brand bg-[url('../images/landing/scan.svg')] bg-center bg-no-repeat"
                           aria-hidden="true"></span>
                 </div>
                 <h3 class="guide-title">Tinjau temuan agen AI</h3>
@@ -108,13 +108,13 @@
         </div>
     </section>
     <section class="bg-[#eff6ff] py-14 tablet:py-[124px]" id="contoh-kasus">
-        <div class="home-container grid max-w-[640px] items-center gap-8
+        <div class="landing-container grid max-w-[640px] items-center gap-8
                     tablet:max-w-none tablet:grid-cols-[51.28%_1fr] tablet:gap-[4%] wide:gap-[7.37%]">
             <figure class="rounded-[20px] border border-panel bg-white p-3.5 shadow-[0_18px_42px_#18397020]
                            phone:rounded-[30px] phone:p-[18px] wide:p-7">
                 <h3 class="flex items-center gap-2.5 border-b border-panel pb-3 text-lg/[1.09]
                            phone:h-[61px] phone:pb-6 phone:text-[22px]">
-                    <img src="{% static 'images/home/board.svg' %}" alt="">Kondisi Barang
+                    <img src="{% static 'images/landing/board.svg' %}" alt="">Kondisi Barang
                 </h3>
                 <div class="my-3 flex items-center justify-between text-[clamp(13px,3.6vw,17px)]
                             phone:my-[21px] phone:text-[17px] wide:text-xl/[1.5]">
@@ -123,7 +123,7 @@
                 <div class="relative isolate aspect-[584/272] rounded-[18px]" role="img"
                      aria-label="Foto tumit sepatu sebelum dikirim dan saat diterima">
                     <img class="absolute inset-0 -z-10 size-full rounded-[inherit] object-cover"
-                         {% home_photo_sources 'sole' 480 960 %}
+                         {% landing_photo_sources 'sole' 480 960 %}
                          sizes="(max-width: 660px) 90vw, (max-width: 900px) 602px, (max-width: 1279px) 45vw, 582px"
                          width="480" height="270" loading="lazy" decoding="async" alt="">
                     <span class="comparison-label top-[5%] left-[2.4%]">Sebelum dikirim</span>
@@ -132,8 +132,8 @@
                     <span class="comparison-marker top-[41.5%] left-[67%] h-[21%] w-[17%] border-dashed border-[#dc2626] bg-[#dc26260d]"></span>
                 </div>
                 <figcaption class="mt-3.5 flex items-center text-center text-xs/[1.5] font-semibold phone:text-base">
-                    <span class="w-1/2 before:mr-2 before:content-[url('../images/home/blue.svg')]">Sol tampak rapat</span>
-                    <span class="w-1/2 before:mr-2 before:content-[url('../images/home/red.svg')]">Terlihat celah</span>
+                    <span class="w-1/2 before:mr-2 before:content-[url('../images/landing/blue.svg')]">Sol tampak rapat</span>
+                    <span class="w-1/2 before:mr-2 before:content-[url('../images/landing/red.svg')]">Terlihat celah</span>
                 </figcaption>
             </figure>
             <div>
@@ -141,18 +141,18 @@
                 <p class="mt-4 mb-9 leading-[1.55] phone:text-[19px]/[30px]">
                     Kalau barang terlihat berbeda, cek lagi foto dan catatan yang kalian sepakati sebelum pengiriman.
                 </p>
-                <article class="case-note before:bg-[url('../images/home/focus.svg')]">
+                <article class="case-note before:bg-[url('../images/landing/focus.svg')]">
                     <h3 class="mb-[5px] text-lg/[27px] phone:text-xl/[27px]">AI membantu membandingkan foto</h3>
                     <p>Celah di tumit kanan hanya terlihat di foto kedua. Penyebabnya belum bisa dipastikan.</p>
                 </article>
-                <article class="case-note before:bg-[url('../images/home/check.svg')]">
+                <article class="case-note before:bg-[url('../images/landing/check.svg')]">
                     <h3 class="mb-[5px] text-lg/[27px] phone:text-xl/[27px]">Kamu yang menentukan langkah berikutnya</h3>
                     <p>Tinjau hasilnya sebelum membagikan laporan dan membahas solusi dengan penjual.</p>
                 </article>
             </div>
         </div>
     </section>
-    <section class="home-container grid min-h-[647px] max-w-[640px] gap-8 py-14
+    <section class="landing-container grid min-h-[647px] max-w-[640px] gap-8 py-14
                     tablet:max-w-none tablet:grid-cols-[34%_1fr] tablet:gap-[5.77%]
                     tablet:pt-[100px] tablet:pb-[106px] laptop:grid-cols-[37.18%_1fr]"
              id="tanya-jawab">
@@ -183,24 +183,24 @@
             </details>
         </div>
     </section>
-    <section class="home-cta relative isolate bg-[#e9f5ff] pt-14 pb-[45vw] text-center
+    <section class="landing-cta relative isolate bg-[#e9f5ff] pt-14 pb-[45vw] text-center
                     tablet:bg-transparent tablet:py-[104px] tablet:text-left">
         <img class="absolute inset-x-0 bottom-0 -z-20 h-[57%] w-full object-cover object-[85%_bottom]
                     tablet:top-0 tablet:h-full tablet:object-center"
-             {% home_photo_sources 'clouds' 960 1920 %}
+             {% landing_photo_sources 'clouds' 960 1920 %}
              sizes="(max-width: 640px) 640px, 100vw"
              width="960" height="320" loading="lazy" decoding="async" alt="">
-        <div class="home-container">
+        <div class="landing-container">
             <h2 class="mb-[30px] text-[min(6.85vw,36px)] phone:text-[clamp(34px,3.75vw,54px)]">
                 Sudah sepakat harganya?<br>Sekarang, cek kondisinya.
             </h2>
-            {% include "core/home_actions.html" %}
+            {% include "core/landing_actions.html" %}
         </div>
     </section>
 </main>
-<footer class="home-container">
-    <div class="home-bar border-b border-[#d8e2ef] tablet:h-28">
-        {% include "core/home_nav.html" with label="Kaki halaman" %}
+<footer class="landing-container">
+    <div class="landing-bar border-b border-[#d8e2ef] tablet:h-28">
+        {% include "core/landing_nav.html" with label="Kaki halaman" %}
         <a class="github-link flex h-[46px] items-center gap-[5px] rounded-[32px] border border-[#becde1]
                   px-2.5 text-[13px] phone:gap-2.5 phone:px-[18px] phone:text-base"
            href="https://github.com/lomba-ipb/PastiAman" target="_blank" rel="noopener">Lihat di GitHub</a>
@@ -212,4 +212,4 @@
     </div>
 </footer>
 {% endblock %}
-{% block extra_scripts %}<script src="{% static 'js/home.js' %}"></script>{% endblock %}
+{% block extra_scripts %}<script src="{% static 'js/landing.js' %}"></script>{% endblock %}

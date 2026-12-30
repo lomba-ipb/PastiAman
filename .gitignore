@@ -7,7 +7,7 @@ __pycache__/
 db.sqlite3
 db.sqlite3-journal
 /staticfiles/
-/static/css/home-tailwind.css
+/static/css/landing-tailwind.css
 /tailwindcss
 /tailwindcss.exe
 /media/

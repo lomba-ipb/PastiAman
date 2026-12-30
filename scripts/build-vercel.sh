@@ -24,5 +24,5 @@ curl --fail --silent --show-error --location --retry 3 --output "$tailwind_cli" 
 printf '%s  %s\n' "$tailwind_sha256" "$tailwind_cli" | sha256sum --check
 chmod +x "$tailwind_cli"
 
-"$tailwind_cli" --input styles/home.css --output static/css/home-tailwind.css --minify
-test -s static/css/home-tailwind.css
+"$tailwind_cli" --input styles/landing.css --output static/css/landing-tailwind.css --minify
+test -s static/css/landing-tailwind.css
