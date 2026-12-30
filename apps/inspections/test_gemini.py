@@ -12,6 +12,13 @@ from integrations import gemini
 from .test_quality import encode, striped_photo
 from .tools import inspect_photo_view
 
+SOLE = ("FOREFOOT_TREAD", "MIDFOOT_TREAD", "HEEL_TREAD")
+SIDE = ("TOE", "HEEL", "SIDE_PANEL", "MIDSOLE")
+
+
+def assessments(names, default="VISIBLE", **statuses):
+    return [{"region": name, "status": statuses.get(name, default)} for name in names]
+
 
 @override_settings(GEMINI_API_KEY="test-key", GEMINI_MODEL="test-model", GEMINI_TIMEOUT_SECONDS=7)
 class MockGeminiTestCase(SimpleTestCase):
@@ -19,7 +26,7 @@ class MockGeminiTestCase(SimpleTestCase):
         self.photo = encode(striped_photo())
         self.answer = {
             "item_visible": True, "observed_angle": "sole",
-            "evidence_sufficient": True, "observation": "Sol bawah terlihat jelas.",
+            "regions": assessments(SOLE), "observation": "Sol bawah terlihat jelas.",
             "defects": [],
         }
         self.requests = []
@@ -78,12 +85,20 @@ class PhotoViewTests(MockGeminiTestCase):
         self.assertEqual(image["mime_type"], "image/jpeg")
 
     def test_wrong_missing_or_unclear_view_requires_retake(self):
-        for visible, angle in ((True, "front"), (False, "unknown"), (True, "unknown"), (True, "sole")):
+        for visible, angle, status, reason in (
+            (True, "front", "MISSING", "WRONG_ANGLE"),
+            (False, "unknown", "MISSING", "ITEM_NOT_VISIBLE"),
+            (True, "unknown", "UNCLEAR", "UNKNOWN_ANGLE"),
+            (True, "sole", "UNCLEAR", "UNCLEAR_VIEW"),
+        ):
             with self.subTest(visible=visible, angle=angle):
-                self.answer.update(item_visible=visible, observed_angle=angle,
-                                   evidence_sufficient=False, observation="Sol tidak terlihat jelas.")
+                self.answer.update(
+                    item_visible=visible, observed_angle=angle,
+                    regions=assessments(SOLE, status), observation="Sol tidak terlihat jelas.",
+                )
                 result = self.inspect()
                 self.assertFalse(result.evidence_sufficient)
+                self.assertEqual(result.retake_reason, reason)
                 self.assertEqual(result.defects, [])
 
     def test_rejected_inputs_never_create_a_client(self):
@@ -98,9 +113,9 @@ class PhotoViewTests(MockGeminiTestCase):
         for answer in (
             "", "not JSON", {}, valid | {"approve": True}, valid | {"item_visible": "true"},
             valid | {"observation": " "}, valid | {"observation": "a" * 501},
-            valid | {"observed_angle": "side"}, valid | {"observed_angle": "front"},
-            valid | {"observed_angle": "unknown"}, valid | {"item_visible": False},
-            valid | {"item_visible": False, "evidence_sufficient": False},
+            valid | {"observed_angle": "side"}, valid | {"item_visible": False},
+            valid | {"item_visible": False, "observed_angle": "unknown"},
+            valid | {"evidence_sufficient": True}, valid | {"retake_reason": None},
         ):
             with self.subTest(answer=answer), self.assertRaises(gemini.InvalidGeminiResponse):
                 self.answer = answer

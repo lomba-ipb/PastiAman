@@ -3,11 +3,11 @@ from collections.abc import Iterable
 from PIL import Image
 from pydantic import ValidationError
 
-from apps.evidence.angles import REQUIRED_ANGLES
+from apps.evidence.angles import REQUIRED_ANGLES, SHOE_REGIONS
 from integrations import gemini
 
 from . import prompts, quality
-from .schemas import CoverageResult, ImageQualityResult, VisualInspectionResult
+from .schemas import CoverageResult, ImageQualityResult, ShoeViewReport, VisualInspectionResult
 
 
 def check_photo_coverage(category: str, angles: Iterable[str]) -> CoverageResult:
@@ -69,26 +69,49 @@ def check_image_quality(image_bytes: bytes) -> ImageQualityResult:
 
 def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -> VisualInspectionResult:
     """Check the requested view and visible defects in one authorized presell photo."""
-    if category != "shoes" or expected_angle not in REQUIRED_ANGLES[category]:
+    if category != "shoes" or expected_angle not in SHOE_REGIONS:
         raise ValueError("Unsupported category or photo angle")
     if not check_image_quality(image_bytes).is_usable:
         raise ValueError("Photo requires replacement")
 
     # The quality check has verified the input is a still JPEG or PNG.
     mime_type = "image/jpeg" if image_bytes.startswith(b"\xff\xd8") else "image/png"
-    raw = gemini.request_image_json(
-        image_bytes, mime_type, prompts.SHOE_VIEW.format(angle=expected_angle),
-        VisualInspectionResult.model_json_schema(),
-    )
+    required = SHOE_REGIONS[expected_angle]
+    instruction = prompts.SHOE_VIEW.format(angle=expected_angle, regions=", ".join(required))
+    raw = gemini.request_image_json(image_bytes, mime_type, instruction, ShoeViewReport.model_json_schema())
     try:
-        result = VisualInspectionResult.model_validate_json(raw)
+        report = ShoeViewReport.model_validate_json(raw)
     except ValidationError:
         raise gemini.InvalidGeminiResponse("Invalid photo inspection output") from None
 
-    if not result.item_visible and result.observed_angle != "unknown":
-        raise gemini.InvalidGeminiResponse("Angle reported for an absent item")
-    if result.evidence_sufficient and result.observed_angle != expected_angle:
-        raise gemini.InvalidGeminiResponse("Requested angle was not established")
-    if result.defects and not result.evidence_sufficient:
+    statuses = {entry.region: entry.status for entry in report.regions}
+    if len(statuses) != len(report.regions) or statuses.keys() != set(required):
+        raise gemini.InvalidGeminiResponse("Expected exactly one assessment per required region")
+
+    missing = [name for name in required if statuses[name] == "MISSING"]
+    partial = [name for name in required if statuses[name] == "PARTIAL"]
+    unclear = [name for name in required if statuses[name] == "UNCLEAR"]
+    reason = None
+    if not report.item_visible:
+        if report.observed_angle != "unknown" or len(missing) != len(required):
+            raise gemini.InvalidGeminiResponse("Inconsistent observations for an absent shoe")
+        reason = "ITEM_NOT_VISIBLE"
+    elif report.observed_angle == "unknown":
+        reason = "UNKNOWN_ANGLE"
+    elif report.observed_angle != expected_angle:
+        reason = "WRONG_ANGLE"
+    elif missing or partial:
+        reason = "INCOMPLETE_VIEW"
+    elif unclear:
+        reason = "UNCLEAR_VIEW"
+
+    if report.defects and reason:
         raise gemini.InvalidGeminiResponse("Defects reported without sufficient evidence")
-    return result
+    return VisualInspectionResult(
+        **report.model_dump(),
+        evidence_sufficient=reason is None,
+        retake_reason=reason,
+        missing_regions=missing,
+        partial_regions=partial,
+        unclear_regions=unclear,
+    )

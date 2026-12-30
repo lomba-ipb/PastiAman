@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.evidence.angles import ShoeAngle
+from apps.evidence.angles import ShoeAngle, ShoeRegion
 
 
 @dataclass(frozen=True)
@@ -42,9 +42,28 @@ class DefectObservation(_InspectionOutput):
     visibility: Literal["CLEAR", "UNCERTAIN"]
 
 
-class VisualInspectionResult(_InspectionOutput):
+class RegionAssessment(_InspectionOutput):
+    region: ShoeRegion
+    status: Literal["VISIBLE", "PARTIAL", "MISSING", "UNCLEAR"]
+
+
+class ShoeViewReport(_InspectionOutput):
+    """Only observations may come from Gemini."""
+
     item_visible: bool
     observed_angle: Literal[ShoeAngle, "unknown"]
-    evidence_sufficient: bool
+    regions: list[RegionAssessment] = Field(min_length=2, max_length=4)
     observation: str = Field(min_length=1, max_length=500)
     defects: list[DefectObservation] = Field(max_length=5)
+
+
+class VisualInspectionResult(ShoeViewReport):
+    """Django's assessment of the requested view."""
+
+    evidence_sufficient: bool
+    retake_reason: Literal[
+        "ITEM_NOT_VISIBLE", "UNKNOWN_ANGLE", "WRONG_ANGLE", "INCOMPLETE_VIEW", "UNCLEAR_VIEW"
+    ] | None
+    missing_regions: list[ShoeRegion]
+    partial_regions: list[ShoeRegion]
+    unclear_regions: list[ShoeRegion]

@@ -94,17 +94,25 @@ tested on real shoe photos.
 
 ## Gemini shoe view and defect checks
 
-Run `python manage.py test apps.inspections.test_gemini apps.inspections.test_defects`
+Run `python manage.py test apps.inspections`
 after installing the requirements. Tests use generated photos and a mock HTTP
 transport, with no API key. The tests crop the intact shoe in memory to compare
 an off-center but complete view with a view missing the toe. Pillow measures
-image quality. The framing decisions, canvas tear and toe scuff are hand-written
-mock observations. These tests do not measure model accuracy.
+image quality. Tests supply mock region and defect observations, so they verify
+Django's decisions without measuring model accuracy.
 
 The internal `inspect_photo_view` function sends one authorized JPEG or PNG to
 Gemini per attempt. Set `GEMINI_API_KEY` on the server for live use. The default
 `GEMINI_MODEL` is `gemini-3.5-flash-lite` and `GEMINI_TIMEOUT_SECONDS` defaults to
 20 (allowed range 1–30). Provider errors are separate from retake recommendations.
+
+For single-shoe side views, `left` and `right` describe where the toe points in
+the photo. Gemini reports the observed angle and one status for each region
+required by the requested angle. Django accepts a matching view only when the
+shoe is visible and every required region is `VISIBLE`. A region marked `MISSING`
+requires a retake. An omitted, duplicated or unexpected region is a provider
+error. Use `retake_reason`, `missing_regions`, `partial_regions` and
+`unclear_regions` to explain what needs to be photographed again.
 
 Each presell response includes up to five visible defect observations for human
 review. Check `evidence_sufficient` first. An insufficient view requires a retake

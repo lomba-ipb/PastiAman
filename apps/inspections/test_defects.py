@@ -5,7 +5,7 @@ from PIL import Image
 
 from integrations import gemini
 
-from .test_gemini import MockGeminiTestCase
+from .test_gemini import SIDE, SOLE, MockGeminiTestCase, assessments
 from .test_quality import DAMAGED_SHOE, INTACT_SHOE, encode
 from .tools import check_image_quality, inspect_photo_view
 
@@ -32,6 +32,7 @@ class PresellDefectTests(MockGeminiTestCase):
     def test_damaged_shoe_with_mocked_tear_and_scuff(self):
         self.answer.update(
             observed_angle="right",
+            regions=assessments(SIDE),
             observation="Sisi kanan sepatu terlihat jelas.",
             defects=[
                 {
@@ -57,20 +58,25 @@ class PresellDefectTests(MockGeminiTestCase):
             off_center = image.crop((0, 180, image.width, image.height))
             toe_cut_off = image.crop((0, 0, image.width * 2 // 3, image.height))
 
-        for name, photo, sufficient, observation in (
-            ("full", INTACT_SHOE.read_bytes(), True, "Tidak tampak kerusakan pada sisi kanan."),
-            ("off-center", encode(off_center), True, "Sisi kanan terlihat utuh di bagian atas foto."),
-            ("cut off", encode(toe_cut_off), False, "Ujung sepatu terpotong. Foto ulang sisi kanan."),
+        cropped = {"TOE": "MISSING", "SIDE_PANEL": "PARTIAL", "MIDSOLE": "PARTIAL"}
+        for name, photo, statuses, observation in (
+            ("full", INTACT_SHOE.read_bytes(), {}, "Tidak tampak kerusakan pada sisi kanan."),
+            ("off-center", encode(off_center), {}, "Sisi kanan terlihat utuh di bagian atas foto."),
+            ("cut off", encode(toe_cut_off), cropped, "Ujung sepatu terpotong. Foto ulang sisi kanan."),
         ):
             with self.subTest(framing=name):
                 self.requests.clear()
                 self.assertEqual(check_image_quality(photo).issues, ())
                 self.answer.update(
-                    observed_angle="right", evidence_sufficient=sufficient,
+                    observed_angle="right", regions=assessments(SIDE, **statuses),
                     observation=observation, defects=[],
                 )
                 result = self.inspect_right_view(photo)
-                self.assertEqual(result.evidence_sufficient, sufficient)
+                self.assertEqual(result.evidence_sufficient, name != "cut off")
+                if name == "cut off":
+                    self.assertEqual(result.retake_reason, "INCOMPLETE_VIEW")
+                    self.assertEqual(result.missing_regions, ["TOE"])
+                    self.assertEqual(result.partial_regions, ["SIDE_PANEL", "MIDSOLE"])
                 self.assertEqual(result.defects, [])
                 self.assertEqual(result.observation, observation)
 
@@ -152,7 +158,7 @@ class PresellDefectTests(MockGeminiTestCase):
                     self.inspect()
 
     def test_insufficient_evidence_cannot_support_defects(self):
-        self.answer.update(evidence_sufficient=False, defects=[self.scratch])
+        self.answer.update(regions=assessments(SOLE, "MISSING"), defects=[self.scratch])
         for visible, angle in ((False, "unknown"), (True, "unknown"), (True, "front"), (True, "sole")):
             with self.subTest(visible=visible, angle=angle):
                 self.answer.update(item_visible=visible, observed_angle=angle)
