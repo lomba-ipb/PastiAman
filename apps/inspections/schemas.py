@@ -189,6 +189,20 @@ class PresellProgress(_InspectionOutput):
     retired_ids: frozenset[str] = frozenset()
 
 
+class PresellCheckpoint(_InspectionOutput):
+    schema_version: int = Field(ge=1, le=1)
+    progress: PresellProgress
+
+
+class InspectionExecutionRecord(_InspectionOutput):
+    schema_version: int = Field(ge=1, le=1)
+    deal_id: str = Field(min_length=1)
+    revision_id: str = Field(min_length=1)
+    sequence: int = Field(ge=1)
+    step: InspectionStep
+    result: InspectionResult
+
+
 class ViewSummary(_InspectionOutput):
     angle: ShoeAngle | None
     evidence_id: str | None

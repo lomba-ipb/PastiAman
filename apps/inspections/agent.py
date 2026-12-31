@@ -1,5 +1,6 @@
 """Plan, execute and summarize presell inspections from authorized evidence."""
 
+import json
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
 from time import perf_counter_ns
@@ -12,8 +13,8 @@ from integrations import gemini
 
 from . import tools
 from .schemas import (
-    DefectCloseupResult, InspectionFailure, InspectionPhoto, InspectionResult, InspectionStep,
-    PendingRetry, PhotoRejection, PhotoRetake, PresellPlan, PresellProgress,
+    DefectCloseupResult, InspectionExecutionRecord, InspectionFailure, InspectionPhoto, InspectionResult,
+    InspectionStep, PendingRetry, PhotoRejection, PhotoRetake, PresellCheckpoint, PresellPlan, PresellProgress,
     PresellSummary, StepExecutionResult, SummaryFailure, SummaryFinding, ViewSummary, VisualInspectionResult,
 )
 
@@ -177,14 +178,21 @@ def execute_presell_step(
     tool, result = _inspect_target(category, plan, load_image)
     duration_ms = (perf_counter_ns() - start) // 1_000_000
     updated[plan.target_evidence_id] = result
+    step = _make_step(plan.target_evidence_id, plan.target_angle, tool, result, started_at, duration_ms)
+    return StepExecutionResult(
+        step=step, results=updated, plan=plan_presell_inspection(category, photos, updated),
+    )
+
+
+def _make_step(evidence_id, angle, tool, result: InspectionResult, started_at, duration_ms) -> InspectionStep:
     if isinstance(result, InspectionFailure):
         outcome = "FAILED"
     elif result.retake_reason:
         outcome = "RETAKE_REQUIRED"
     else:
         outcome = "SUCCEEDED"
-    step = InspectionStep(
-        action=plan.next_action, tool=tool, evidence_id=plan.target_evidence_id, angle=plan.target_angle,
+    return InspectionStep(
+        action="INSPECT_VIEW" if angle else "INSPECT_CLOSEUP", tool=tool, evidence_id=evidence_id, angle=angle,
         function_name=(
             result.function_name if isinstance(result, (VisualInspectionResult, DefectCloseupResult)) else None
         ),
@@ -192,9 +200,6 @@ def execute_presell_step(
         outcome=outcome, defect_count=len(result.defects) if outcome == "SUCCEEDED" else 0,
         retake_reason=result.retake_reason if outcome == "RETAKE_REQUIRED" else None,
         error_code=result.error_code if outcome == "FAILED" else None,
-    )
-    return StepExecutionResult(
-        step=step, results=updated, plan=plan_presell_inspection(category, photos, updated),
     )
 
 
@@ -290,6 +295,89 @@ def update_presell_evidence(
     )
     plan_presell_progress(revised)
     return revised
+
+
+def _validate_checkpoint(progress: PresellProgress) -> PresellPlan:
+    plan = plan_presell_progress(progress)
+    photos = {photo.evidence_id: photo for photo in progress.photos}
+    if photos.keys() & progress.retired_ids:
+        raise ValueError("Retired evidence cannot be active")
+    latest = {}
+    attempts = {}
+    for index, step in enumerate(progress.steps):
+        key = step.evidence_id
+        if key in latest:
+            previous = latest[key]
+            if (
+                previous != progress.steps[index - 1] or previous.outcome != "FAILED"
+                or previous.angle != step.angle or attempts[key] >= _ATTEMPT_LIMITS.get(previous.error_code, 1)
+            ):
+                raise ValueError("Only retryable attempts can repeat an inspection")
+        attempts[key] = attempts.get(key, 0) + 1
+        latest[key] = step
+        if key not in progress.retired_ids and (key not in progress.results or step.angle != photos[key].angle):
+            raise ValueError("Step references missing or inconsistent evidence")
+
+    for key, step in latest.items():
+        if key in progress.retired_ids:
+            continue
+        result = progress.results[key]
+        tool = "inspect_photo_view" if step.angle else "inspect_defect_closeup"
+        if isinstance(result, InspectionFailure):
+            if result.error_code in ("EVIDENCE_MISSING", "EVIDENCE_UNAVAILABLE"):
+                tool = "load_image"
+            if step != progress.steps[-1] or (
+                progress.retry is None and _next_retry(progress.steps, result, step.started_at)
+            ):
+                raise ValueError("Failure does not match retry history")
+        if step != _make_step(key, step.angle, tool, result, step.started_at, step.duration_ms):
+            raise ValueError("Step does not match its inspection result")
+    return plan
+
+
+def serialize_checkpoint(progress: PresellProgress) -> dict:
+    """Return a versioned JSON object for server-side storage."""
+    _validate_checkpoint(progress)
+    return PresellCheckpoint(schema_version=1, progress=progress).model_dump(mode="json")
+
+
+def restore_checkpoint(data: dict) -> PresellProgress:
+    """Parse a server-owned JSON object and recheck evidence and retry invariants."""
+    progress = PresellCheckpoint.model_validate_json(json.dumps(data)).progress
+    _validate_checkpoint(progress)
+    return progress
+
+
+def build_execution_record(
+    previous_progress: PresellProgress, updated_progress: PresellProgress,
+) -> InspectionExecutionRecord | None:
+    """Snapshot one resume call before a retry or replacement can supersede its result."""
+    before, after = previous_progress, updated_progress
+    plan = _validate_checkpoint(before)
+    if before == after:
+        return None
+    _validate_checkpoint(after)
+    if len(after.steps) != len(before.steps) + 1:
+        raise ValueError("Expected one new inspection step")
+    step = after.steps[-1]
+    key = step.evidence_id
+    if key != plan.target_evidence_id or key not in after.results:
+        raise ValueError("Step must inspect the planned evidence")
+    if before.retry:
+        if step.started_at < before.retry.retry_at:
+            raise ValueError("Inspection preceded its retry deadline")
+    elif step.action != plan.next_action:
+        raise ValueError("Step is not the next eligible inspection")
+    result = after.results[key]
+    expected = before.model_copy(update={
+        "steps": (*before.steps, step), "results": before.results | {key: result}, "retry": after.retry,
+    })
+    if after != expected:
+        raise ValueError("An inspection attempt cannot change revision, evidence or prior history")
+    return InspectionExecutionRecord(
+        schema_version=1, deal_id=after.deal_id, revision_id=after.revision_id,
+        sequence=len(after.steps), step=step, result=result.model_copy(deep=True),
+    )
 
 
 def build_presell_summary(progress: PresellProgress) -> PresellSummary:

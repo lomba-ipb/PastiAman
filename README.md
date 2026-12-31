@@ -193,9 +193,8 @@ Start with `PresellProgress(deal_id=..., revision_id=..., photos=tuple(photos))`
 from `apps.inspections.schemas`. In `apps.inspections.agent`, call
 `progress = resume_presell_inspection(progress, load_image)` once per attempt.
 Read `plan_presell_progress(progress)` for the current status and coverage.
-Keep checkpoints server-side. Use `model_dump_json()` and
-`PresellProgress.model_validate_json()` to round-trip trusted progress.
-The caller owns persistence, access checks and scheduling.
+Keep checkpoints server-side. The caller owns persistence, access checks
+and scheduling.
 
 For `RETRY_PENDING`, resume at or after `progress.retry.retry_at`. Early calls
 do no work. Temporary Gemini failures and storage outages allow three total
@@ -209,6 +208,25 @@ photos, deal_id=..., previous_revision_id=..., revision_id=...)` with the full
 active set. Keep IDs only for unchanged originals. Retain the old checkpoint
 for prior findings. The new checkpoint keeps step history and drops superseded
 assessments. Run `python manage.py test apps.inspections.test_progress` offline.
+
+### Checkpoints and execution history
+
+Use the version 1 helpers in `apps.inspections.agent` with trusted server data.
+After authorizing the deal, revision and photos, run one attempt at a time.
+
+```python
+before = restore_checkpoint(saved_data)
+after = resume_presell_inspection(before, load_image)
+record = build_execution_record(before, after)
+checkpoint = serialize_checkpoint(after)
+```
+
+Use `serialize_checkpoint(initial_progress)` for the first JSON object. Keep
+each non-null `record.model_dump(mode="json")` alongside the updated checkpoint.
+An early retry or another unchanged call returns no record. Capture the record
+before the next attempt or revision change. Sequence numbers follow the retained
+step history across revisions. These helpers perform no database writes.
+Run `python manage.py test apps.inspections.test_checkpoint` offline.
 
 ### Presell inspection summary
 
