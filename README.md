@@ -228,6 +228,17 @@ before the next attempt or revision change. Sequence numbers follow the retained
 step history across revisions. These helpers perform no database writes.
 Run `python manage.py test apps.inspections.test_checkpoint` offline.
 
+### Presell database fields
+
+In `apps.inspections.persistence`, `run_fields(progress)` maps a checkpoint to
+run columns. `step_fields(run_id, before, after)` maps one attempt or returns
+`None`. For Django `values()` rows, call `restore_run(row, run_id=..., deal_id=...,
+revision_id=..., photos=...)` with the authorized IDs and ordered photo tuple.
+Pass that run's progress to `restore_step(row, run_id=..., progress=...)`.
+The caller owns authorization and writes. Run
+`python manage.py test apps.inspections.test_persistence` to exercise temporary
+tables in Django's test database. Production tables are still pending.
+
 ### Presell inspection summary
 
 Call `apps.inspections.agent.build_presell_summary(progress)` with a trusted
