@@ -1,5 +1,7 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import AnonymousUser
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.contrib.messages import get_messages
 
@@ -36,6 +38,40 @@ class LoginLogoutViewTests(TestCase):
         )
         self.assertIn("_auth_user_id", self.client.session)
         self.assertTrue(self.client.session.get_expire_at_browser_close())
+
+    def test_protected_link_returns_to_original_query_after_login_retry(self):
+        destination = "/undangan/42/?tab=detail&lang=id"
+        request = RequestFactory().get(destination)
+        request.user = AnonymousUser()
+        response = login_required(lambda request: self.fail())(request)
+        self.assertEqual(response.url.split("?")[0], self.login_url)
+
+        failed = self.client.post(
+            response.url, {"email": self.user.email, "password": "wrong"}
+        )
+        self.assertContains(failed, "Email atau kata sandi yang kamu masukkan salah.")
+        success = self.client.post(
+            response.url, {"email": self.user.email, "password": self.password}
+        )
+        self.assertRedirects(success, destination, fetch_redirect_response=False)
+
+    def test_login_falls_back_to_homepage_for_unsafe_next(self):
+        for target in (
+            "https://external.example/",
+            "//external.example/",
+            "http://testserver/",
+        ):
+            with self.subTest(target=target):
+                self.client.logout()
+                response = self.client.post(
+                    self.login_url,
+                    {"email": self.user.email, "password": self.password},
+                    query_params={"next": target},
+                    secure=True,
+                )
+                self.assertRedirects(
+                    response, self.homepage_url, fetch_redirect_response=False
+                )
 
     def test_login_with_remember_me_sets_14_day_session(self):
         response = self.client.post(

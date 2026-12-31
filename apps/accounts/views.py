@@ -1,13 +1,24 @@
 from django.contrib import messages
 from django.contrib.auth import login, logout
+from django.http import HttpResponseRedirect
 from django.shortcuts import redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from .forms import LoginForm, RegisterForm
 
 
+def _login_redirect(request):
+    target = request.POST.get("next", request.GET.get("next", "")).strip()
+    if url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return HttpResponseRedirect(target)
+    return redirect("homepage")
+
+
 def login_view(request):
     if request.user.is_authenticated:
-        return redirect("homepage")
+        return _login_redirect(request)
 
     form = LoginForm(request=request)
 
@@ -22,7 +33,7 @@ def login_view(request):
             else:
                 request.session.set_expiry(0)
 
-            return redirect("homepage")
+            return _login_redirect(request)
 
     return render(request, "accounts/login.html", {"form": form})
 
