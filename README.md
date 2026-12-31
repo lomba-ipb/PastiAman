@@ -53,11 +53,12 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    untuk sistem operasi dan arsitektur kamu. Simpan di direktori proyek dengan
    nama `tailwindcss.exe` di Windows atau `tailwindcss` di macOS/Linux. Di
    macOS/Linux, jalankan `chmod +x ./tailwindcss` setelah mengunduhnya.
-   Buat stylesheet landing page dan beranda dengan perintah berikut:
+   Buat stylesheet landing page, beranda, dan halaman akun dengan perintah berikut:
 
    ```bash
    ./tailwindcss --input styles/landing.css --output static/css/landing-tailwind.css --minify
    ./tailwindcss --input styles/homepage.css --output static/css/homepage-tailwind.css --minify
+   ./tailwindcss --input styles/auth.css --output static/css/auth-tailwind.css --minify
    ```
 
    Tambahkan `--watch` untuk membangun ulang stylesheet saat template atau CSS berubah.
@@ -75,12 +76,17 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    ```
 
 7. Buka <http://127.0.0.1:8000> di browser.
-   Dengan `DEBUG=True` di komputer yang menjalankan server, klik **Masuk** untuk
-   melihat data contoh di `/beranda/` tanpa membuat sesi login. Di luar pratinjau
-   lokal ini, pengunjung tanpa sesi akan kembali ke landing page.
+   Klik **Masuk** untuk membuka `/akun/masuk/`. Jika belum punya akun,
+   daftar di `/akun/daftar/`. Setelah masuk atau mendaftar, kamu akan
+   diarahkan ke `/beranda/`.
 
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
-to generate both stylesheets before Vercel runs Django's `collectstatic`.
-For other hosts, run both Tailwind commands in step 4 before `collectstatic`.
+to generate all three stylesheets before Vercel runs Django's `collectstatic`.
+For other hosts, run all three Tailwind commands in step 4 before `collectstatic`,
+including the login and registration stylesheet:
+
+```bash
+./tailwindcss --input styles/auth.css --output static/css/auth-tailwind.css --minify
+```
