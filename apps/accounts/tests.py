@@ -135,6 +135,22 @@ class RegisterViewTests(TestCase):
         ]
         self.assertIn("Akun kamu berhasil dibuat.", stored_messages)
 
+    def test_register_rejects_password_matching_full_name(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "full_name": "Dewi Lestari",
+                "username": "pembeli42",
+                "email": "buyer@example.com",
+                "password1": "Dewi Lestari",
+                "password2": "Dewi Lestari",
+            },
+        )
+
+        self.assertContains(response, "Kata sandi terlalu mirip dengan data akunmu.")
+        self.assertFalse(User.objects.filter(username="pembeli42").exists())
+        self.assertNotIn("_auth_user_id", self.client.session)
+
     def test_register_rejects_duplicate_email_and_username(self):
         response = self.client.post(
             self.register_url,

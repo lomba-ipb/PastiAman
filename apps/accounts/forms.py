@@ -153,6 +153,7 @@ class RegisterForm(UserCreationForm):
         forms.ModelForm._post_clean(self)
         password = self.cleaned_data.get("password2")
         if password:
+            self.instance.first_name = self.cleaned_data.get("full_name", "")
             try:
                 password_validation.validate_password(password, self.instance)
             except forms.ValidationError as error:
