@@ -253,6 +253,18 @@ the same defect. An empty list makes no claim about unseen areas.
 `ready_for_review` leaves approval to the participants.
 Run `python manage.py test apps.inspections.test_summary` for offline examples.
 
+### Aktivitas Agen
+
+Call `apps.inspections.presentation.build_activity_timeline(progress, records)`
+with a validated checkpoint and execution records for one authorized revision.
+Entries follow execution sequence and only describe supplied attempts. Coverage
+includes unchanged photos carried over from earlier revisions. Missing views
+appear in the next action without creating activity. Retry times remain
+timezone-aware. The Indonesian descriptions use fixed labels and omit raw
+provider text. Evidence IDs and tool metadata stay internal to the entry
+objects and are excluded from serialized output. Run
+`python manage.py test apps.inspections.test_presentation` offline.
+
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`

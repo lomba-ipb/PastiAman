@@ -56,10 +56,16 @@ def restore_step(row: Mapping, *, run_id: UUID, progress: PresellProgress) -> In
     """Read one attempt against the restored checkpoint of its original run."""
     record = InspectionExecutionRecord.model_validate_json(json.dumps(row["record"]))
     _check_columns(row, _step_columns(run_id, record))
+    validate_execution_record(progress, record)
+    return record
+
+
+def validate_execution_record(progress: PresellProgress, record: InspectionExecutionRecord) -> None:
+    """Match an attempt to the revision, history and active results of its checkpoint."""
     key = record.step.evidence_id
     if (
         record.deal_id != progress.deal_id or record.revision_id != progress.revision_id
-        or key not in progress.results or record.sequence > len(progress.steps)
+        or key not in progress.results or not 1 <= record.sequence <= len(progress.steps)
         or progress.steps[record.sequence - 1] != record.step
     ):
         raise ValueError("Execution record does not belong to this inspection")
@@ -70,4 +76,3 @@ def restore_step(row: Mapping, *, run_id: UUID, progress: PresellProgress) -> In
             raise ValueError("Historical retry failure does not match its step")
     elif progress.results[key] != record.result:
         raise ValueError("Execution result does not match the checkpoint")
-    return record

@@ -251,3 +251,30 @@ class PresellSummary(_InspectionOutput):
     @property
     def uncertain_count(self) -> int:
         return sum(f.visibility == "UNCERTAIN" for f in self.findings)
+
+
+class ActivityEntry(_InspectionOutput):
+    sequence: int
+    started_at: AwareDatetime
+    duration_ms: int
+    evidence_id: str = Field(exclude=True)
+    tool: str = Field(exclude=True)
+    function_name: InspectionFunction | None = Field(exclude=True)
+    angle: ShoeAngle | None
+    status: str
+    title: str
+    description: str
+    finding_count: int
+    uncertain_count: int
+
+
+class ActivityTimeline(_InspectionOutput):
+    status: PresellStatus
+    status_label: str
+    sufficient_views: int
+    required_views: int
+    finding_count: int
+    uncertain_count: int
+    entries: tuple[ActivityEntry, ...]
+    retry_at: AwareDatetime | None
+    next_action: str

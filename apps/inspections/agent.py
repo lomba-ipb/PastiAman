@@ -382,10 +382,8 @@ def build_execution_record(
 
 def build_presell_summary(progress: PresellProgress) -> PresellSummary:
     """Summarize one authorized revision using only its current validated results."""
-    plan = plan_presell_progress(progress)
+    plan = _validate_checkpoint(progress)
     photos = {p.evidence_id: p for p in progress.photos}
-    if photos.keys() & progress.retired_ids:
-        raise ValueError("Retired evidence cannot be active")
 
     guided = {}
     closeups = []
