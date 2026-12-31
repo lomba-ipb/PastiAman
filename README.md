@@ -275,12 +275,21 @@ the expected `run_id`, `deal_id`, `revision_id`, ordered `photos` tuple and
 URLs. The first available guided photo becomes the cover. Render the returned
 context with `inspections/index.html`. Invalid rows raise `ValueError`.
 
-The saved page and HTMX progress routes are registered only in tests.
-Both call `authorize(user, run_id)` on every authenticated request. It must
+The saved page, HTMX progress and cover photo routes are registered only in tests.
+Each calls `authorize(user, run_id)` on every authenticated request. It must
 check membership, role and revision visibility and return `PresellAccess`
 or `None`. Only then may `load_rows(access)` read that run and its steps.
 Active pages refresh every three seconds without advancing the inspection.
 Denied access clears the results on the next refresh. Terminal pages stop polling.
+
+Only `GET /inspeksi/<uuid:run_id>/foto/` requests a signed link. It validates
+the saved rows and the server-selected guided `PresellAccess.cover_id` before
+calling the mock signer. The redirect requires a matching run and photo,
+the configured HTTPS storage host and at most 60 seconds of validity.
+Revocation blocks new links. Issued links last until expiry, and downloaded
+images may remain visible. **Muat ulang foto** retries a failed download
+without restarting the inspection. Tests use a simulated clock and both
+generated shoe photos, with no live storage requests.
 
 Run `python manage.py test apps.inspections.test_results apps.inspections.test_access`
 with Django test users, mocked permissions and temporary inspection tables.
