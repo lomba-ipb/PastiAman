@@ -178,13 +178,13 @@ def execute_presell_step(
     tool, result = _inspect_target(category, plan, load_image)
     duration_ms = (perf_counter_ns() - start) // 1_000_000
     updated[plan.target_evidence_id] = result
-    step = _make_step(plan.target_evidence_id, plan.target_angle, tool, result, started_at, duration_ms)
+    step = build_inspection_step(plan.target_evidence_id, plan.target_angle, tool, result, started_at, duration_ms)
     return StepExecutionResult(
         step=step, results=updated, plan=plan_presell_inspection(category, photos, updated),
     )
 
 
-def _make_step(evidence_id, angle, tool, result: InspectionResult, started_at, duration_ms) -> InspectionStep:
+def build_inspection_step(evidence_id, angle, tool, result: InspectionResult, started_at, duration_ms) -> InspectionStep:
     if isinstance(result, InspectionFailure):
         outcome = "FAILED"
     elif result.retake_reason:
@@ -330,7 +330,7 @@ def _validate_checkpoint(progress: PresellProgress) -> PresellPlan:
                 progress.retry is None and _next_retry(progress.steps, result, step.started_at)
             ):
                 raise ValueError("Failure does not match retry history")
-        if step != _make_step(key, step.angle, tool, result, step.started_at, step.duration_ms):
+        if step != build_inspection_step(key, step.angle, tool, result, step.started_at, step.duration_ms):
             raise ValueError("Step does not match its inspection result")
     return plan
 

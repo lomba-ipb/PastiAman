@@ -43,13 +43,21 @@ _STATUS = {
     "RETRY_PENDING": "Menunggu percobaan ulang", "FAILED": "Pemeriksaan gagal",
     "NEEDS_EVIDENCE": "Foto perlu dilengkapi", "READY_FOR_REVIEW": "Siap ditinjau",
 }
+_ENTRY_LABELS = {
+    "success": "Selesai", "finding": "Perlu ditinjau", "uncertain": "Perlu dikonfirmasi",
+    "retake": "Foto ulang", "retry": "Gagal sementara", "failure": "Pemeriksaan gagal",
+}
 
 
 def _next_action(summary: PresellSummary) -> str:
+    if summary.status == "PENDING":
+        return "Mulai pemeriksaan setelah semua foto siap."
     if summary.ready_for_review:
+        if summary.uncertain_count:
+            return "Konfirmasikan temuan yang belum pasti dengan pihak lain sebelum menyetujui kondisi barang."
         return "Tinjau foto dan hasil pemeriksaan sebelum menyetujui kondisi barang."
     if summary.retry:
-        return "Tunggu hingga waktu percobaan ulang."
+        return f"{_FAILURES[summary.retry.error_code]} Tunggu hingga waktu percobaan ulang."
     if summary.failures:
         return "Pemeriksaan terhenti. Hubungi tim bantuan untuk melanjutkan."
     if summary.status == "NEEDS_EVIDENCE":
@@ -75,21 +83,21 @@ def _entry(record: InspectionExecutionRecord, terminal: bool) -> ActivityEntry:
     step = record.step
     uncertain = 0
     if step.outcome == "FAILED":
-        status = "Pemeriksaan gagal" if terminal else "Gagal sementara"
+        kind = "failure" if terminal else "retry"
         description = _FAILURES[step.error_code]
     elif step.outcome == "RETAKE_REQUIRED":
-        status, description = "Foto ulang", _RETAKES[step.retake_reason]
+        kind, description = "retake", _RETAKES[step.retake_reason]
     elif step.defect_count:
         defects = record.result.defects
         uncertain = sum(d.visibility == "UNCERTAIN" for d in defects)
-        status = "Perlu dikonfirmasi" if uncertain else "Perlu ditinjau"
+        kind = "uncertain" if uncertain else "finding"
         description = _describe_findings(defects)
     else:
-        status, description = "Selesai", "Tidak ada indikasi kerusakan yang terdeteksi pada foto ini."
+        kind, description = "success", "Tidak ada indikasi kerusakan yang terdeteksi pada foto ini."
     return ActivityEntry(
         sequence=record.sequence, started_at=step.started_at, duration_ms=step.duration_ms,
         evidence_id=step.evidence_id, tool=step.tool, function_name=step.function_name, angle=step.angle,
-        status=status, title=f"Foto {VIEW_LABELS[step.angle]}", description=description,
+        kind=kind, status=_ENTRY_LABELS[kind], title=f"Foto {VIEW_LABELS[step.angle]}", description=description,
         finding_count=step.defect_count, uncertain_count=uncertain,
     )
 

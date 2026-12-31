@@ -271,6 +271,10 @@ objects and are excluded from serialized output. Run
 With `DEBUG=True`, open <http://127.0.0.1:8000/inspeksi/pratinjau/> and use
 **Data simulasi** to switch scenarios. The preview and its two generated
 right-side photos are loopback-only. Angle drawings illustrate mock coverage.
+**Aktivitas Agen** shows mock attempts on a fixed clock in WIB. Compare
+`?scenario=retry` with `?scenario=recovered` to see the same failed attempt
+followed by recovery at the retry deadline. Use `?scenario=uncertain` for a
+finding that needs confirmation. Guidance is read-only and no live tools run.
 Run `python manage.py test apps.inspections.test_preview` to check access and rendering.
 
 ## Deployment

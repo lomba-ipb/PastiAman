@@ -255,6 +255,7 @@ class PresellSummary(_InspectionOutput):
 
 class ActivityEntry(_InspectionOutput):
     sequence: int
+    kind: Literal["success", "finding", "uncertain", "retake", "retry", "failure"]
     started_at: AwareDatetime
     duration_ms: int
     evidence_id: str = Field(exclude=True)

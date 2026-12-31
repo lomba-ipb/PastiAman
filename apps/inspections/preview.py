@@ -1,15 +1,18 @@
 """Local fixtures only. No participant, storage or provider access."""
 
+from datetime import UTC, datetime, timedelta
+
 from apps.evidence.angles import REQUIRED_ANGLES, SHOE_REGIONS
 
-from .agent import build_presell_summary, resume_presell_inspection
+from .agent import build_execution_record, build_inspection_step, build_presell_summary, resume_presell_inspection
 from .presentation import VIEW_LABELS, build_activity_timeline
 from .schemas import DefectCloseupResult, DefectObservation, InspectionPhoto, PresellProgress, VisualInspectionResult
 
 SCENARIOS = {
     "empty": "Belum ada foto", "pending": "Menunggu pemeriksaan", "progress": "Sedang diperiksa",
     "damage": "Ada kerusakan", "retake": "Perlu foto ulang", "retry": "Menunggu percobaan ulang",
-    "failed": "Pemeriksaan gagal", "ready": "Siap ditinjau",
+    "recovered": "Berhasil setelah dicoba ulang", "failed": "Pemeriksaan gagal",
+    "uncertain": "Temuan belum pasti", "ready": "Siap ditinjau",
 }
 _LABELS = {
     "MISSING": "Belum diunggah", "PENDING": "Menunggu", "SUFFICIENT": "Sesuai",
@@ -17,42 +20,71 @@ _LABELS = {
 }
 
 
-def _view(angle, blurry, stained):
+def _view(angle, scenario):
+    blurry = scenario == "retake" and angle == "top"
+    defects = []
+    if angle == "right" and scenario in ("damage", "retake", "uncertain"):
+        defects.append(DefectObservation(
+            type="STAIN", location="Sol", description="Noda pada sol.",
+            visibility="UNCERTAIN" if scenario == "uncertain" else "CLEAR",
+        ))
     return VisualInspectionResult(
         item_visible=True, observed_angle=angle, observation="Sepatu kanvas biru.",
         regions=[{"region": r, "status": "VISIBLE"} for r in SHOE_REGIONS[angle]],
         evidence_sufficient=not blurry, retake_reason="POSSIBLE_BLUR" if blurry else None,
         missing_regions=[], partial_regions=[], unclear_regions=[],
-        defects=[DefectObservation(type="STAIN", location="Sol", description="Noda pada sol.", visibility="CLEAR")]
-        if stained else [],
+        defects=defects, function_name="record_view_observations",
     )
 
 
+def _history(photos, results, scenario):
+    """Replay fixture outcomes with a fixed clock and the agent's actual retry policy."""
+    def unavailable(_key):
+        if scenario == "failed":
+            raise FileNotFoundError
+        raise OSError
+
+    now = datetime(2026, 1, 1, 3, 32, 1, tzinfo=UTC)
+    progress = PresellProgress(deal_id="demo", revision_id="demo", photos=tuple(photos))
+    records = []
+    for photo in photos:
+        key = photo.evidence_id
+        if photo.angle == "sole" and scenario in ("retry", "failed", "recovered"):
+            failed = resume_presell_inspection(progress, unavailable, now=now)
+            records.append(build_execution_record(progress, failed))
+            progress = failed
+            if scenario != "recovered":
+                break
+            now = progress.retry.retry_at
+        if key not in results:
+            break
+        tool = "inspect_photo_view" if photo.angle else "inspect_defect_closeup"
+        step = build_inspection_step(key, photo.angle, tool, results[key], now, duration_ms=1200)
+        after = progress.model_copy(update={
+            "steps": (*progress.steps, step), "results": progress.results | {key: results[key]}, "retry": None,
+        })
+        records.append(build_execution_record(progress, after))
+        progress = after
+        now += timedelta(seconds=3)
+    return progress, records
+
+
 def preview_context(scenario):
-    damaged = scenario in ("damage", "retake")
+    damaged = scenario in ("damage", "retake", "uncertain")
     angles = REQUIRED_ANGLES["shoes"] if scenario != "empty" else ()
     photos = [InspectionPhoto(evidence_id=a, kind="GUIDED", angle=a) for a in angles]
     completed = {"pending": 0, "progress": 3, "retry": 5, "failed": 5}.get(scenario, len(angles))
-    results = {
-        a: _view(a, scenario == "retake" and a == "top", damaged and a == "right")
-        for a in angles[:completed]
-    }
-    if damaged:
+    results = {a: _view(a, scenario) for a in angles[:completed]}
+    if scenario in ("damage", "retake"):
         photos.append(InspectionPhoto(evidence_id="detail", kind="CLOSEUP"))
         results["detail"] = DefectCloseupResult(
             item_visible=True, detail_clear=True, detail_sufficient=True, retake_reason=None,
+            function_name="record_closeup_observations",
             observation="Sobekan pada sisi kanan", defects=[DefectObservation(
                 type="TEAR", location="Sisi kanan", description="Kanvas sobek di dekat sol.", visibility="CLEAR",
             )],
         )
-    progress = PresellProgress(deal_id="demo", revision_id="demo", photos=tuple(photos), results=results)
-    if scenario in ("retry", "failed"):
-        def unavailable(_key):
-            if scenario == "retry":
-                raise OSError
-            raise FileNotFoundError
-
-        progress = resume_presell_inspection(progress, unavailable)
+    progress, records = _history(photos, results, scenario)
     summary = build_presell_summary(progress)
     tiles = []
     for view in summary.views:
@@ -60,6 +92,6 @@ def preview_context(scenario):
         tiles.append((view.angle, VIEW_LABELS[view.angle].capitalize(), state, _LABELS[state]))
     return {
         "scenarios": SCENARIOS, "scenario": scenario, "photo": "damaged" if damaged else "intact",
-        "timeline": build_activity_timeline(progress, ()), "tiles": tiles, "retakes": len(summary.retakes),
+        "timeline": build_activity_timeline(progress, records), "tiles": tiles, "retakes": len(summary.retakes),
         "detail": results["detail"].observation if summary.closeups else None,
     }

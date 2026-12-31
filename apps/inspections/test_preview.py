@@ -35,6 +35,7 @@ class InspectionPreviewTests(SimpleTestCase):
             ("progress", 3, "Pemeriksaan berlangsung"), ("damage", 6, "Ada temuan"),
             ("retake", 5, "Foto ulang"), ("retry", 5, "Menunggu percobaan ulang"),
             ("failed", 5, "Pemeriksaan gagal"), ("ready", 6, "Siap ditinjau"),
+            ("recovered", 6, "Gagal sementara"), ("uncertain", 6, "Perlu dikonfirmasi"),
         ):
             with self.subTest(scenario=scenario):
                 page = self.client.get(self.url, {"scenario": scenario})
@@ -56,3 +57,54 @@ class InspectionPreviewTests(SimpleTestCase):
         ready = self.client.get(self.url, {"scenario": "ready"})
         self.assertContains(ready, reverse("inspections:photo", args=["intact"]))
         self.assertNotContains(ready, "Foto detail")
+
+    def test_empty_and_pending_explain_next_steps_without_listing_attempts(self):
+        for scenario, guidance in (("empty", "Unggah foto tampak depan."), ("pending", "Mulai pemeriksaan")):
+            page = self.client.get(self.url, {"scenario": scenario})
+            self.assertContains(page, "Langkah selanjutnya")
+            self.assertContains(page, guidance)
+            self.assertContains(page, "Belum ada aktivitas")
+            self.assertNotContains(page, "<time ")
+            self.assertFalse(page.context["timeline"].entries)
+
+    @patch("apps.inspections.tools.inspect_defect_closeup", side_effect=AssertionError("Live close-up"))
+    def test_timeline_only_shows_recorded_attempts_and_safe_descriptions(self, inspect):
+        for scenario, count, description in (
+            ("progress", 3, "Foto sisi kiri"), ("damage", 7, "Indikasi sobekan."),
+            ("retake", 7, "Unggah ulang foto tampak atas."), ("ready", 6, "Tinjau foto dan hasil pemeriksaan"),
+            ("uncertain", 6, "Kemungkinan noda."),
+        ):
+            with self.subTest(scenario=scenario):
+                page = self.client.get(self.url, {"scenario": scenario})
+                self.assertContains(page, "Aktivitas Agen")
+                self.assertContains(page, description)
+                self.assertContains(page, "<time ", count=count)
+                self.assertContains(page, "10.32.01 WIB")
+                entries = page.context["timeline"].entries
+                self.assertEqual([e.sequence for e in entries], list(range(1, count + 1)))
+                if scenario == "uncertain":
+                    self.assertContains(page, "Konfirmasikan temuan")
+                for internal in ("inspect_photo_view", "inspect_defect_closeup", "record_view_observations",
+                                 "record_closeup_observations", "POSSIBLE_BLUR", "Noda pada sol."):
+                    self.assertNotContains(page, internal)
+        inspect.assert_not_called()
+
+    def test_simulated_retry_deadline_and_recovery_show_both_attempts_in_order(self):
+        pending = self.client.get(self.url, {"scenario": "retry"})
+        self.assertIn("Foto belum dapat diakses.", pending.context["timeline"].next_action)
+        self.assertContains(pending, "Percobaan berikutnya")
+        self.assertContains(pending, "10.32.21 WIB")
+        self.assertContains(pending, "Foto sol sepatu", count=1)
+        recovered = self.client.get(self.url, {"scenario": "recovered"})
+        self.assertNotContains(recovered, "Percobaan berikutnya")
+        self.assertContains(recovered, "Foto sol sepatu", count=2)
+        self.assertContains(recovered, "<time ", count=7)
+        html = recovered.content.decode()
+        self.assertLess(html.index("10.32.16 WIB"), html.index("10.32.21 WIB"))
+        self.assertLess(html.index("Gagal sementara"), html.rindex("Selesai"))
+        self.assertEqual(recovered.context["timeline"].entries[-1].started_at, pending.context["timeline"].retry_at)
+        failed = self.client.get(self.url, {"scenario": "failed"})
+        self.assertContains(failed, "Foto tidak ditemukan.")
+        self.assertContains(failed, "<time ", count=6)
+        self.assertNotContains(failed, "Percobaan berikutnya")
+        self.assertNotContains(failed, "Gagal sementara")
