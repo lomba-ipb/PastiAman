@@ -266,6 +266,19 @@ provider text. Evidence IDs and tool metadata stay internal to the entry
 objects and are excluded from serialized output. Run
 `python manage.py test apps.inspections.test_presentation` offline.
 
+### Saved presell results
+
+After authorizing the participant and revision, pass the run and step
+`values()` rows to `apps.inspections.presentation.persisted_context` with
+the expected `run_id`, `deal_id`, `revision_id`, ordered `photos` tuple and
+`product_name`. Optional `photo_urls` maps evidence IDs to authorized display
+URLs. The first available guided photo becomes the cover. Render the returned
+context with `inspections/index.html`. Invalid rows raise `ValueError`.
+
+This batch adds no public results route. Run
+`python manage.py test apps.inspections.test_results` to exercise the renderer
+using mocked results and temporary tables in Django's test database.
+
 ### Local inspection preview
 
 With `DEBUG=True`, open <http://127.0.0.1:8000/inspeksi/pratinjau/> and use

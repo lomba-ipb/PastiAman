@@ -1,19 +1,25 @@
 """Indonesian activity for one authorized presell revision."""
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from uuid import UUID
 
 from django.utils.text import get_text_list
 
 from .agent import build_presell_summary
-from .persistence import validate_execution_record
+from .persistence import restore_run, restore_step, validate_execution_record
 from .schemas import (
-    ActivityEntry, ActivityTimeline, DefectObservation, InspectionExecutionRecord, PresellProgress, PresellSummary,
+    ActivityEntry, ActivityTimeline, DefectObservation, InspectionExecutionRecord, InspectionPhoto,
+    PresellProgress, PresellSummary,
 )
 
 VIEW_LABELS = {
     "front": "tampak depan", "back": "tampak belakang", "left": "sisi kiri", "right": "sisi kanan",
     "top": "tampak atas", "sole": "sol sepatu", None: "detail kerusakan",
+}
+_VIEW_STATES = {
+    "MISSING": "Belum diunggah", "PENDING": "Menunggu", "SUFFICIENT": "Sesuai",
+    "RETAKE_REQUIRED": "Foto ulang", "RETRY_PENDING": "Tertunda", "FAILED": "Gagal", "FINDING": "Ada temuan",
 }
 _DEFECTS = {
     "SCRATCH": "goresan", "SCUFF": "bekas gesekan", "STAIN": "noda", "TEAR": "sobekan",
@@ -120,3 +126,48 @@ def build_activity_timeline(
         finding_count=summary.finding_count, uncertain_count=summary.uncertain_count,
         entries=tuple(entries), retry_at=summary.retry.retry_at if summary.retry else None,
     )
+
+
+def coverage_tiles(summary: PresellSummary):
+    tiles = []
+    for view in summary.views:
+        state = "FINDING" if view.finding_count else view.status
+        tiles.append((view.angle, VIEW_LABELS[view.angle].capitalize(), state, _VIEW_STATES[state]))
+    return tiles
+
+
+def persisted_context(
+    run_row: Mapping | None, step_rows: Iterable[Mapping], *, run_id: UUID, deal_id: str,
+    revision_id: str, photos: tuple[InspectionPhoto, ...], product_name: str,
+    photo_urls: Mapping[str, str] | None = None,
+) -> dict:
+    """Render only previously authorized rows and display URLs for one presell revision."""
+    try:
+        if run_row is None:
+            raise ValueError
+        progress = restore_run(run_row, run_id=run_id, deal_id=deal_id, revision_id=revision_id, photos=photos)
+        records = [restore_step(row, run_id=run_id, progress=progress) for row in step_rows]
+        timeline = build_activity_timeline(progress, records)
+    except (ValueError, KeyError, TypeError):
+        raise ValueError("Invalid saved inspection") from None
+
+    summary = build_presell_summary(progress)
+    urls = photo_urls or {}
+    cover = next((p for p in photos if p.angle and urls.get(p.evidence_id)), None)
+    # Inherited results can have no corresponding step in this run.
+    recorded = {record.step.evidence_id for record in records if record.step.outcome != "FAILED"}
+    notes = []
+    for view in (*summary.views, *summary.closeups):
+        if view.evidence_id in recorded:
+            continue
+        if view.retake_reason:
+            notes.append((VIEW_LABELS[view.angle], _RETAKES[view.retake_reason]))
+        elif view.finding_count:
+            defects = progress.results[view.evidence_id].defects
+            notes.append((VIEW_LABELS[view.angle], _describe_findings(defects)))
+    return {
+        "product_name": product_name, "source": urls[cover.evidence_id] if cover else None,
+        "photo_label": VIEW_LABELS[cover.angle] if cover else None,
+        "timeline": timeline.model_dump(), "tiles": coverage_tiles(summary),
+        "retakes": len(summary.retakes), "notes": notes,
+    }

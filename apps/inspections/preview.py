@@ -2,10 +2,12 @@
 
 from datetime import UTC, datetime, timedelta
 
+from django.urls import reverse
+
 from apps.evidence.angles import REQUIRED_ANGLES, SHOE_REGIONS
 
 from .agent import build_execution_record, build_inspection_step, build_presell_summary, resume_presell_inspection
-from .presentation import VIEW_LABELS, build_activity_timeline
+from .presentation import VIEW_LABELS, build_activity_timeline, coverage_tiles
 from .schemas import DefectCloseupResult, DefectObservation, InspectionPhoto, PresellProgress, VisualInspectionResult
 
 SCENARIOS = {
@@ -16,10 +18,6 @@ SCENARIOS = {
 }
 PLAYABLE = {"ready", "damage", "retake", "uncertain", "recovered", "failed"}
 _INTERVAL = timedelta(seconds=3)
-_LABELS = {
-    "MISSING": "Belum diunggah", "PENDING": "Menunggu", "SUFFICIENT": "Sesuai",
-    "RETAKE_REQUIRED": "Foto ulang", "RETRY_PENDING": "Tertunda", "FAILED": "Gagal", "FINDING": "Ada temuan",
-}
 
 
 def _view(angle, scenario):
@@ -101,13 +99,11 @@ def preview_context(scenario, *, step=None):
         current = next(view for view in (*summary.views, *summary.closeups) if view.status == "PENDING")
         current_photo = VIEW_LABELS[current.angle] if current.angle else "detail"
         delay = int(_INTERVAL.total_seconds())
-    tiles = []
-    for view in summary.views:
-        state = "FINDING" if view.finding_count else view.status
-        tiles.append((view.angle, VIEW_LABELS[view.angle].capitalize(), state, _LABELS[state]))
     return {
-        "scenarios": SCENARIOS, "scenario": scenario, "photo": "damaged" if damaged else "intact",
-        "timeline": build_activity_timeline(progress, records), "tiles": tiles, "retakes": len(summary.retakes),
+        "scenarios": SCENARIOS, "scenario": scenario, "product_name": "Sepatu Kanvas Navy",
+        "source": reverse("inspections:photo", args=["damaged" if damaged else "intact"]),
+        "photo_label": VIEW_LABELS["right"], "timeline": build_activity_timeline(progress, records),
+        "tiles": coverage_tiles(summary), "retakes": len(summary.retakes),
         "detail": results["detail"].observation if "detail" in progress.results else None,
         "playable": scenario in PLAYABLE, "step": step, "delay": delay,
         "next_step": step + 1 if delay else 0, "current_photo": current_photo,

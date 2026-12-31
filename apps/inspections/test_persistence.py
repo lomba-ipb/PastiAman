@@ -14,7 +14,7 @@ from .test_summary import checkpoint
 
 
 @isolate_apps("apps.inspections")
-class PersistenceTests(TransactionTestCase):
+class InspectionDatabaseCase(TransactionTestCase):
     now = datetime(2026, 1, 1, 12, 30, 0, 123456, tzinfo=UTC)
 
     def setUp(self):
@@ -63,6 +63,16 @@ class PersistenceTests(TransactionTestCase):
             revision_id=expected.revision_id, photos=expected.photos,
         )
 
+    def attempt(self, run, before, result):
+        now = before.retry.retry_at if before.retry else self.now
+        with patch("apps.inspections.tools.inspect_photo_view", side_effect=[result]):
+            after = agent.resume_presell_inspection(before, Mock(return_value=b"fixture"), now=now)
+        self.Run.objects.filter(pk=run.pk).update(**persistence.run_fields(after))
+        self.Step.objects.create(**persistence.step_fields(run.pk, before, after))
+        return self.reload(run, after)
+
+
+class PersistenceTests(InspectionDatabaseCase):
     def test_fresh_and_review_ready_runs_round_trip_through_json_field(self):
         progress = checkpoint(map(guided, ANGLES))
         run = self.Run.objects.create(**persistence.run_fields(progress))
@@ -96,14 +106,6 @@ class PersistenceTests(TransactionTestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 self.reload(run, self.initial)
             run.save()
-
-    def attempt(self, run, before, result):
-        now = before.retry.retry_at if before.retry else self.now
-        with patch("apps.inspections.tools.inspect_photo_view", side_effect=[result]):
-            after = agent.resume_presell_inspection(before, Mock(return_value=b"fixture"), now=now)
-        self.Run.objects.filter(pk=run.pk).update(**persistence.run_fields(after))
-        self.Step.objects.create(**persistence.step_fields(run.pk, before, after))
-        return self.reload(run, after)
 
     def test_retry_survives_reload_and_both_records_remain_readable(self):
         run = self.Run.objects.create(**persistence.run_fields(self.initial))

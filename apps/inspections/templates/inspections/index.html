@@ -14,6 +14,7 @@
 <header class="border-b border-panel/70 bg-white">
     <div class="wrap flex h-17 tablet:h-20 items-center justify-between">
         <a href="{% url 'homepage' %}"><img src="{% static 'images/landing/logo.svg' %}" width="156" height="29" class="max-phone:w-32" alt="PastiAman"></a>
+        {% if scenarios %}
         <button popovertarget="scenarios" class="flex items-center gap-2 rounded-full bg-blue-50 px-4 py-3 text-sm font-semibold text-brand">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg>
             Data simulasi
@@ -24,6 +25,7 @@
             <a class="block rounded-xl px-4 py-2.5 hover:bg-slate-50 aria-[current=page]:bg-blue-50 aria-[current=page]:text-brand" href="?scenario={{ key }}"{% if key == scenario %} aria-current="page"{% endif %}>{{ label }}</a>
             {% endfor %}
         </nav>
+        {% endif %}
     </div>
 </header>
 <main class="wrap grid items-start gap-4 pb-10 tablet:grid-cols-[36%_1fr] tablet:gap-6">
@@ -34,17 +36,18 @@
         <h1 class="text-2xl tablet:text-4xl font-bold tracking-tight">Pemeriksaan barang</h1>
     </div>
     {% partialdef snapshot inline %}
-    {% url 'inspections:photo' photo as source %}
     <div class="grid gap-4 tablet:gap-6">
         <section class="panel overflow-hidden" aria-labelledby="product">
             <div class="phone:max-tablet:flex phone:max-tablet:items-center">
+                {% if source %}
                 <button popovertarget="zoom" class="relative block w-full phone:max-tablet:w-2/5" aria-label="Perbesar foto sepatu">
-                    <img src="{{ source }}" width="1536" height="1024" class="w-full max-phone:aspect-[2/1] object-cover" alt="Sepatu kanvas biru tua dari sisi kanan">
+                    <img src="{{ source }}" width="1536" height="1024" class="w-full max-phone:aspect-[2/1] object-cover" alt="{{ product_name }}, {{ photo_label }}">
                     <svg aria-hidden="true" class="absolute right-3 bottom-3 size-9 rounded-full bg-white p-2" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg>
                 </button>
+                {% endif %}
                 <div class="p-4 tablet:p-6">
                     <p class="text-sm text-copy">Sebelum pengiriman</p>
-                    <h2 id="product" class="mt-1 text-xl tablet:text-2xl font-bold tracking-tight">Sepatu Kanvas Navy</h2>
+                    <h2 id="product" class="mt-1 wrap-anywhere text-xl tablet:text-2xl font-bold tracking-tight">{{ product_name }}</h2>
                     <p id="status" class="badge mt-3" data-state="{{ timeline.status }}">{{ timeline.status_label }}</p>
                 </div>
             </div>
@@ -67,10 +70,11 @@
         {% include "inspections/_activity.html" %}
     </div>
     {% endpartialdef %}
-    {% url 'inspections:photo' photo as source %}
+    {% if source %}
     <div popover id="zoom" class="m-auto rounded-2xl backdrop:bg-slate-950/75">
-        <img class="max-h-[85dvh] max-w-[94vw] object-contain" src="{{ source }}" alt="Tampak kanan sepatu kanvas">
+        <img class="max-h-[85dvh] max-w-[94vw] object-contain" src="{{ source }}" alt="{{ product_name }}, {{ photo_label }}">
         <button popovertarget="zoom" aria-label="Tutup foto" class="absolute top-3 right-3 size-11 rounded-full bg-white text-2xl">×</button>
     </div>
+    {% endif %}
 </main>
 {% endblock %}

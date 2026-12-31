@@ -18,6 +18,11 @@
         </li>
         {% endfor %}
     </ul>
+    {% for label, description in notes %}
+    <p class="mt-4 border-t border-panel pt-3 text-sm text-copy">
+        <strong class="block text-ink">Foto {{ label }}</strong>{{ description }}
+    </p>
+    {% endfor %}
     {% if detail %}
     <button class="mt-5 flex w-full items-center gap-3 border-t border-panel/70 pt-5 text-left" popovertarget="detail">
         <span class="size-15 shrink-0 overflow-hidden rounded-xl">
