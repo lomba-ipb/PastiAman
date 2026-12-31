@@ -13,7 +13,10 @@
             {% include "core/landing/_nav.html" with label="Utama" %}
             <div class="flex items-center gap-3.5 text-sm/[1.5] phone:gap-7 phone:text-base">
                 <a href="{% url 'accounts:login' %}">Masuk</a>
-                <button class="h-[38px] w-[72px] rounded-full bg-ink text-white phone:h-12 phone:w-[114px]" disabled>Daftar</button>
+                <a href="{% url 'accounts:register' %}"
+                   class="flex h-[38px] w-[72px] items-center justify-center rounded-full bg-ink text-white phone:h-12 phone:w-[114px]">
+                    Daftar
+                </a>
             </div>
         </header>
         <div class="landing-container pt-[38px] text-center tablet:pt-[30px] tablet:text-left laptop:pt-[clamp(45px,14.1vw-100px,155px)]">

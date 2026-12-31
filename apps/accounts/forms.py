@@ -1,5 +1,6 @@
 from django import forms
-from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth import authenticate, get_user_model, password_validation
+from django.contrib.auth.forms import UserCreationForm
 
 User = get_user_model()
 
@@ -63,3 +64,108 @@ class LoginForm(forms.Form):
                 )
 
         return cleaned_data
+
+PASSWORD_ERROR_MESSAGES = {
+    "password_too_short": "Kata sandi minimal terdiri dari 8 karakter.",
+    "password_too_similar": "Kata sandi terlalu mirip dengan data akunmu.",
+    "password_too_common": "Kata sandi terlalu umum dan mudah ditebak.",
+    "password_entirely_numeric": "Kata sandi tidak boleh hanya berisi angka.",
+}
+
+class RegisterForm(UserCreationForm):
+    error_messages = {
+        "password_mismatch": "Konfirmasi kata sandi tidak cocok.",
+    }
+
+    full_name = forms.CharField(
+        label="Nama lengkap",
+        max_length=150,
+        error_messages={"required": "Nama lengkap wajib diisi."},
+        widget=forms.TextInput(attrs={
+            "placeholder": "Masukkan nama lengkap",
+            "autocomplete": "name",
+            "class": "auth-input pl-11",
+        }),
+    )
+    email = forms.EmailField(
+        label="Email",
+        error_messages={
+            "required": "Email wajib diisi.",
+            "invalid": "Format email tidak valid.",
+        },
+        widget=forms.EmailInput(attrs={
+            "placeholder": "nama@contoh.com",
+            "autocomplete": "email",
+            "class": "auth-input pl-11",
+        }),
+    )
+
+    class Meta:
+        model = User
+        fields = ("full_name", "username", "email")
+        error_messages = {
+            "username": {
+                "unique": "Nama pengguna ini sudah digunakan.",
+            },
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.fields["username"].label = "Nama pengguna"
+        self.fields["username"].error_messages.update({
+            "required": "Nama pengguna wajib diisi.",
+            "invalid": "Gunakan huruf, angka, atau karakter @/./+/-/_ saja.",
+        })
+        self.fields["username"].widget.attrs.update({
+            "placeholder": "Buat nama pengguna",
+            "autocomplete": "username",
+            "class": "auth-input pl-11",
+        })
+
+        self.fields["password1"].label = "Kata sandi"
+        self.fields["password1"].error_messages["required"] = (
+            "Kata sandi wajib diisi."
+        )
+        self.fields["password1"].widget.attrs.update({
+            "placeholder": "Buat kata sandi",
+            "autocomplete": "new-password",
+            "class": "auth-input pl-11 pr-12",
+        })
+
+        self.fields["password2"].label = "Konfirmasi kata sandi"
+        self.fields["password2"].error_messages["required"] = (
+            "Konfirmasi kata sandi wajib diisi."
+        )
+        self.fields["password2"].widget.attrs.update({
+            "placeholder": "Ulangi kata sandi",
+            "autocomplete": "new-password",
+            "class": "auth-input pl-11 pr-12",
+        })
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("Email ini sudah terdaftar.")
+        return email
+
+    def _post_clean(self):
+        forms.ModelForm._post_clean(self)
+        password = self.cleaned_data.get("password2")
+        if password:
+            try:
+                password_validation.validate_password(password, self.instance)
+            except forms.ValidationError as error:
+                for item in error.error_list:
+                    message = PASSWORD_ERROR_MESSAGES.get(
+                        item.code, item.message
+                    )
+                    self.add_error("password1", message)
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.first_name = self.cleaned_data["full_name"]
+        user.email = self.cleaned_data["email"]
+        if commit:
+            user.save()
+        return user

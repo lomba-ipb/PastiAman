@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.contrib.messages import get_messages
 
 User = get_user_model()
 
@@ -93,3 +94,104 @@ class LoginLogoutViewTests(TestCase):
             post_response, self.landing_url, fetch_redirect_response=False
         )
         self.assertNotIn("_auth_user_id", self.client.session)
+
+class RegisterViewTests(TestCase):
+    def setUp(self):
+        self.register_url = reverse("accounts:register")
+        self.homepage_url = reverse("homepage")
+        self.existing_user = User.objects.create_user(
+            username="alfan",
+            email="alfan@example.com",
+            password="PastiAman123!",
+        )
+
+    def test_register_page_renders_for_anonymous_user(self):
+        response = self.client.get(self.register_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "accounts/register.html")
+
+    def test_register_creates_user_normalizes_email_and_logs_in(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "full_name": "Alfan Karim",
+                "username": "alfanbaru",
+                "email": "  Alfan.Baru@Example.com ",
+                "password1": "AmanBanget123!",
+                "password2": "AmanBanget123!",
+            },
+        )
+
+        self.assertRedirects(
+            response, self.homepage_url, fetch_redirect_response=False
+        )
+        created_user = User.objects.get(username="alfanbaru")
+        self.assertEqual(created_user.first_name, "Alfan Karim")
+        self.assertEqual(created_user.email, "alfan.baru@example.com")
+        self.assertIn("_auth_user_id", self.client.session)
+        stored_messages = [
+            str(m) for m in get_messages(response.wsgi_request)
+        ]
+        self.assertIn("Akun kamu berhasil dibuat.", stored_messages)
+
+    def test_register_rejects_duplicate_email_and_username(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "full_name": "Duplikat",
+                "username": "alfan",
+                "email": "ALFAN@EXAMPLE.COM",
+                "password1": "AmanBanget123!",
+                "password2": "AmanBanget123!",
+            },
+        )
+
+        self.assertContains(response, "Nama pengguna ini sudah digunakan.")
+        self.assertContains(response, "Email ini sudah terdaftar.")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_register_rejects_password_mismatch_and_short_password(self):
+        mismatch = self.client.post(
+            self.register_url,
+            {
+                "full_name": "User Baru",
+                "username": "userbaru1",
+                "email": "baru1@example.com",
+                "password1": "AmanBanget123!",
+                "password2": "BedaBanget123!",
+            },
+        )
+        self.assertContains(mismatch, "Konfirmasi kata sandi tidak cocok.")
+
+        short = self.client.post(
+            self.register_url,
+            {
+                "full_name": "User Baru",
+                "username": "userbaru2",
+                "email": "baru2@example.com",
+                "password1": "abc12",
+                "password2": "abc12",
+            },
+        )
+        self.assertContains(short, "Kata sandi minimal terdiri dari 8 karakter.")
+
+    def test_register_empty_fields_show_indonesian_errors(self):
+        response = self.client.post(self.register_url, {})
+
+        for message in (
+            "Nama lengkap wajib diisi.",
+            "Nama pengguna wajib diisi.",
+            "Email wajib diisi.",
+            "Kata sandi wajib diisi.",
+            "Konfirmasi kata sandi wajib diisi.",
+        ):
+            self.assertContains(response, message)
+
+    def test_authenticated_user_is_redirected_from_register(self):
+        self.client.force_login(self.existing_user)
+        response = self.client.get(self.register_url)
+
+        self.assertRedirects(
+            response, self.homepage_url, fetch_redirect_response=False
+        )
