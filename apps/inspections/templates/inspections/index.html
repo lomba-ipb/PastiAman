@@ -5,9 +5,13 @@
 {% block extra_head %}
 <link rel="icon" href="{% static 'images/landing/monogram.svg' %}">
 <link rel="stylesheet" href="{% static 'css/inspections-tailwind.css' %}">
-{% if playable %}
+{% if playable or refresh_url %}
 <script defer src="{% static 'django_htmx/htmx-2.min.js' %}"></script>
+{% endif %}
+{% if playable %}
 <script defer src="{% static 'js/inspection-preview.js' %}"></script>
+{% elif saved %}
+<script defer src="{% static 'js/inspection-results.js' %}"></script>
 {% endif %}
 {% endblock %}
 {% block content %}
@@ -28,7 +32,7 @@
         {% endif %}
     </div>
 </header>
-<main class="wrap grid items-start gap-4 pb-10 tablet:grid-cols-[36%_1fr] tablet:gap-6">
+<main {% if saved %}hx-history="false"{% endif %} class="wrap grid items-start gap-4 pb-10 tablet:grid-cols-[36%_1fr] tablet:gap-6">
     <div class="col-span-full flex items-center gap-3 pt-5 pb-1 tablet:pt-8 tablet:pb-2">
         <a href="{% url 'homepage' %}" aria-label="Kembali ke beranda" class="grid size-11 place-items-center rounded-full border border-panel bg-white hover:text-brand">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
@@ -62,6 +66,7 @@
                 </span>
             </div>
             {% if playable %}{% include "inspections/_playback.html" %}{% endif %}
+            {% if saved %}{% include "inspections/_refresh.html" %}{% endif %}
         </section>
         {% include "inspections/_next_action.html" %}
     </div>

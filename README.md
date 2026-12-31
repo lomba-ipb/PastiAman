@@ -275,9 +275,15 @@ the expected `run_id`, `deal_id`, `revision_id`, ordered `photos` tuple and
 URLs. The first available guided photo becomes the cover. Render the returned
 context with `inspections/index.html`. Invalid rows raise `ValueError`.
 
-This batch adds no public results route. Run
-`python manage.py test apps.inspections.test_results` to exercise the renderer
-using mocked results and temporary tables in Django's test database.
+The saved page and HTMX progress routes are registered only in tests.
+Both call `authorize(user, run_id)` on every authenticated request. It must
+check membership, role and revision visibility and return `PresellAccess`
+or `None`. Only then may `load_rows(access)` read that run and its steps.
+Active pages refresh every three seconds without advancing the inspection.
+Denied access clears the results on the next refresh. Terminal pages stop polling.
+
+Run `python manage.py test apps.inspections.test_results apps.inspections.test_access`
+with Django test users, mocked permissions and temporary inspection tables.
 
 ### Local inspection preview
 

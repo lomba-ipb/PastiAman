@@ -5,7 +5,8 @@
         Langkah selanjutnya
     </h2>
     <p class="mt-2 text-[15px] leading-relaxed text-copy">
-        {% if delay and not timeline.retry_at %}Tunggu hingga semua foto selesai diperiksa.{% else %}{{ timeline.next_action }}{% endif %}
+        {% firstof delay refresh_url as updating %}
+        {% if updating and not timeline.retry_at %}Tunggu hingga semua foto selesai diperiksa.{% else %}{{ timeline.next_action }}{% endif %}
     </p>
     {% if timeline.retry_at %}
     {% timezone "Asia/Jakarta" %}

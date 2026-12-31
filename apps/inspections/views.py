@@ -1,12 +1,54 @@
+from dataclasses import dataclass
 from pathlib import Path
+from uuid import UUID
 
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.http import FileResponse, HttpResponseNotFound
 from django.shortcuts import render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
+from .presentation import persisted_context
 from .preview import PLAYABLE, SCENARIOS, preview_context
+from .schemas import InspectionPhoto
+
+
+@dataclass(frozen=True)
+class PresellAccess:
+    run_id: UUID
+    deal_id: str
+    revision_id: str
+    photos: tuple[InspectionPhoto, ...]
+    product_name: str
+    photo_urls: dict[str, str]
+
+
+@never_cache
+@require_safe
+def saved_result(request, run_id, *, authorize, load_rows, fragment=False):
+    """Require server-provided permission and read functions for both routes."""
+    if not request.user.is_authenticated:
+        return HttpResponseNotFound()
+    try:
+        access = authorize(request.user, run_id)
+        if access is None or access.run_id != run_id:
+            return HttpResponseNotFound()
+        row, steps = load_rows(access)
+        context = persisted_context(
+            row, steps, run_id=run_id, deal_id=access.deal_id, revision_id=access.revision_id,
+            photos=access.photos, product_name=access.product_name, photo_urls=None if fragment else access.photo_urls,
+        )
+    except (ObjectDoesNotExist, PermissionDenied, ValueError):
+        return HttpResponseNotFound()
+
+    context["saved"] = True
+    if context["timeline"]["status"] in {"PENDING", "IN_PROGRESS", "RETRY_PENDING"}:
+        context["refresh_url"] = reverse("saved-progress", args=[run_id])
+    template = "inspections/index.html#snapshot" if fragment else "inspections/index.html"
+    return render(request, template, context)
+
 
 _PHOTOS = {"intact": "generated-shoe-intact-right.png", "damaged": "generated-shoe-right.png"}
 
