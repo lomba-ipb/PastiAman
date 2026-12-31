@@ -102,9 +102,9 @@ class HomepageTests(TestCase):
         cls.user = get_user_model().objects.create_user(username="member")
 
     @override_settings(DEBUG=True)
-    def test_local_masuk_opens_example_homepage_without_login(self):
+    def test_local_example_homepage_opens_without_login(self):
         landing = self.client.get(reverse("landing"))
-        self.assertContains(landing, '<a href="/beranda/">Masuk</a>', html=True)
+        self.assertContains(landing, '<a href="/akun/masuk/">Masuk</a>', html=True)
         response = self.client.get(reverse("homepage"))
         self.assertContains(response, "Rani")
         self.assertContains(response, "Nike Air Force 1")
