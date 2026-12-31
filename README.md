@@ -275,6 +275,14 @@ right-side photos are loopback-only. Angle drawings illustrate mock coverage.
 `?scenario=retry` with `?scenario=recovered` to see the same failed attempt
 followed by recovery at the retry deadline. Use `?scenario=uncertain` for a
 finding that needs confirmation. Guidance is read-only and no live tools run.
+
+After installing the pinned dependencies and rebuilding the inspection CSS,
+choose **Mulai simulasi** on `ready`, `damage`, `retake`, `uncertain`, `recovered`
+or `failed`. The preview loads HTMX locally from `django-htmx`. Each read-only
+request replays the selected fixture up to one step. Updates run three seconds
+apart, with a five-second retry gap in `recovered`. **Coba lagi** repeats a
+failed request and **Ulangi simulasi** restarts playback from zero.
+
 Run `python manage.py test apps.inspections.test_preview` to check access and rendering.
 
 ## Deployment

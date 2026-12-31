@@ -108,3 +108,79 @@ class InspectionPreviewTests(SimpleTestCase):
         self.assertContains(failed, "<time ", count=6)
         self.assertNotContains(failed, "Percobaan berikutnya")
         self.assertNotContains(failed, "Gagal sementara")
+
+
+@override_settings(DEBUG=True)
+class InspectionPlaybackTests(SimpleTestCase):
+    url = "/inspeksi/pratinjau/progres/"
+
+    def frame(self, scenario, step, **headers):
+        return self.client.get(self.url, {"scenario": scenario, "step": step}, **headers)
+
+    def test_only_playable_scenarios_offer_start_on_the_static_preview(self):
+        for scenario in ("ready", "damage", "retake", "uncertain", "recovered", "failed"):
+            page = self.client.get(reverse("inspections:preview"), {"scenario": scenario})
+            self.assertContains(page, "Mulai simulasi")
+            self.assertContains(page, f"scenario={scenario}&amp;step=0")
+            self.assertNotContains(page, "load delay:")
+        for scenario in ("pending", "empty", "progress", "retry"):
+            self.assertNotContains(self.client.get(reverse("inspections:preview"), {"scenario": scenario}),
+                                   "Mulai simulasi")
+
+    def test_progress_is_local_read_only_and_bounded(self):
+        self.assertEqual(self.client.post(self.url).status_code, 405)
+        self.assertEqual(self.frame("ready", 1, REMOTE_ADDR="192.0.2.1", HTTP_X_FORWARDED_FOR="::1").status_code, 404)
+        with self.settings(DEBUG=False):
+            self.assertEqual(self.frame("ready", 1).status_code, 404)
+        for scenario, step in (("unknown", 1), ("progress", 1), ("retry", 0), ("ready", -1),
+                               ("ready", 7), ("damage", 8), ("ready", "x"), ("ready", "9" * 5000)):
+            self.assertEqual(self.frame(scenario, step).status_code, 404)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    @patch("apps.inspections.tools.inspect_photo_view", side_effect=AssertionError("Live inspection"))
+    @patch("apps.inspections.tools.inspect_defect_closeup", side_effect=AssertionError("Live close-up"))
+    def test_retake_reveals_only_completed_attempts(self, *_):
+        for step, coverage in enumerate((0, 1, 2, 3, 4, 4, 5, 5)):
+            page = self.frame("retake", step)
+            self.assertContains(page, f'value="{coverage}" max="6"')
+            self.assertContains(page, 'data-kind=', count=step)
+            self.assertContains(page, "Indikasi noda.", count=int(step >= 4))
+            self.assertContains(page, 'data-kind="retake"', count=int(step >= 5))
+            self.assertContains(page, "<strong>Foto detail</strong>", count=int(step == 7))
+            self.assertNotContains(page, "<header")
+            self.assertIn("no-store", page["Cache-Control"])
+            if step < 7:
+                self.assertContains(page, "load delay:3s")
+                self.assertContains(page, f"scenario=retake&amp;step={step + 1}")
+            else:
+                self.assertContains(page, "Unggah ulang foto tampak atas.")
+
+    def test_playback_names_the_current_photo_without_exposing_its_result(self):
+        self.assertContains(self.frame("ready", 0), "Memeriksa foto tampak depan")
+        self.assertContains(self.frame("retake", 4), "Memeriksa foto tampak atas")
+        closeup = self.frame("damage", 6)
+        self.assertContains(closeup, "Memeriksa foto detail")
+        self.assertNotContains(closeup, "sobekan")
+        self.assertContains(self.frame("recovered", 6), "5 detik")
+
+    def test_retry_waits_until_deadline_and_repeated_reads_are_identical(self):
+        waiting = self.frame("recovered", 6)
+        self.assertContains(waiting, "10.32.21 WIB")
+        self.assertContains(waiting, "load delay:5s")
+        self.assertContains(waiting, "Foto sol sepatu", count=1)
+        self.assertEqual(self.frame("recovered", 6).content, waiting.content)
+        recovered = self.frame("recovered", 7)
+        self.assertContains(recovered, "Foto sol sepatu", count=2)
+        self.assertNotContains(recovered, "Percobaan berikutnya")
+
+    def test_all_endings_stop_and_allow_replay(self):
+        for scenario, step, label in (
+            ("ready", 6, "Siap ditinjau"), ("damage", 7, "Indikasi sobekan."),
+            ("retake", 7, "Foto perlu dilengkapi"), ("uncertain", 6, "Kemungkinan noda."),
+            ("recovered", 7, "Gagal sementara"), ("failed", 6, "Foto tidak ditemukan."),
+        ):
+            page = self.frame(scenario, step)
+            self.assertContains(page, label)
+            self.assertContains(page, "Ulangi simulasi")
+            self.assertContains(page, f"scenario={scenario}&amp;step=0")
+            self.assertNotContains(page, "load delay:")

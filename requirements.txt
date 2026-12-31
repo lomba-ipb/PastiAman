@@ -1,5 +1,6 @@
 asgiref==3.14.0
 Django==6.1.4
+django-htmx==1.29.0
 google-genai==3.12.0
 httpx2==2.18.4
 Pillow==13.0.0

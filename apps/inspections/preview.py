@@ -14,6 +14,8 @@ SCENARIOS = {
     "recovered": "Berhasil setelah dicoba ulang", "failed": "Pemeriksaan gagal",
     "uncertain": "Temuan belum pasti", "ready": "Siap ditinjau",
 }
+PLAYABLE = {"ready", "damage", "retake", "uncertain", "recovered", "failed"}
+_INTERVAL = timedelta(seconds=3)
 _LABELS = {
     "MISSING": "Belum diunggah", "PENDING": "Menunggu", "SUFFICIENT": "Sesuai",
     "RETAKE_REQUIRED": "Foto ulang", "RETRY_PENDING": "Tertunda", "FAILED": "Gagal", "FINDING": "Ada temuan",
@@ -37,7 +39,7 @@ def _view(angle, scenario):
     )
 
 
-def _history(photos, results, scenario):
+def _history(photos, results, scenario, limit):
     """Replay fixture outcomes with a fixed clock and the agent's actual retry policy."""
     def unavailable(_key):
         if scenario == "failed":
@@ -48,12 +50,14 @@ def _history(photos, results, scenario):
     progress = PresellProgress(deal_id="demo", revision_id="demo", photos=tuple(photos))
     records = []
     for photo in photos:
+        if len(records) == limit:
+            break
         key = photo.evidence_id
         if photo.angle == "sole" and scenario in ("retry", "failed", "recovered"):
             failed = resume_presell_inspection(progress, unavailable, now=now)
             records.append(build_execution_record(progress, failed))
             progress = failed
-            if scenario != "recovered":
+            if scenario != "recovered" or len(records) == limit:
                 break
             now = progress.retry.retry_at
         if key not in results:
@@ -65,11 +69,11 @@ def _history(photos, results, scenario):
         })
         records.append(build_execution_record(progress, after))
         progress = after
-        now += timedelta(seconds=3)
+        now += _INTERVAL
     return progress, records
 
 
-def preview_context(scenario):
+def preview_context(scenario, *, step=None):
     damaged = scenario in ("damage", "retake", "uncertain")
     angles = REQUIRED_ANGLES["shoes"] if scenario != "empty" else ()
     photos = [InspectionPhoto(evidence_id=a, kind="GUIDED", angle=a) for a in angles]
@@ -84,8 +88,19 @@ def preview_context(scenario):
                 type="TEAR", location="Sisi kanan", description="Kanvas sobek di dekat sol.", visibility="CLEAR",
             )],
         )
-    progress, records = _history(photos, results, scenario)
+    progress, records = _history(photos, results, scenario, step)
+    if step is not None and step != len(records):
+        return None
     summary = build_presell_summary(progress)
+    delay = None
+    current_photo = None
+    if step is not None and summary.retry:
+        retry = summary.retry
+        delay = int((retry.retry_at - retry.failed_at).total_seconds())
+    elif step is not None and summary.status in {"PENDING", "IN_PROGRESS"}:
+        current = next(view for view in (*summary.views, *summary.closeups) if view.status == "PENDING")
+        current_photo = VIEW_LABELS[current.angle] if current.angle else "detail"
+        delay = int(_INTERVAL.total_seconds())
     tiles = []
     for view in summary.views:
         state = "FINDING" if view.finding_count else view.status
@@ -93,5 +108,7 @@ def preview_context(scenario):
     return {
         "scenarios": SCENARIOS, "scenario": scenario, "photo": "damaged" if damaged else "intact",
         "timeline": build_activity_timeline(progress, records), "tiles": tiles, "retakes": len(summary.retakes),
-        "detail": results["detail"].observation if summary.closeups else None,
+        "detail": results["detail"].observation if "detail" in progress.results else None,
+        "playable": scenario in PLAYABLE, "step": step, "delay": delay,
+        "next_step": step + 1 if delay else 0, "current_photo": current_photo,
     }

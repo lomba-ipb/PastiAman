@@ -6,7 +6,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from .preview import SCENARIOS, preview_context
+from .preview import PLAYABLE, SCENARIOS, preview_context
 
 _PHOTOS = {"intact": "generated-shoe-intact-right.png", "damaged": "generated-shoe-right.png"}
 
@@ -22,6 +22,21 @@ def preview(request):
     if not _local_preview(request) or scenario not in SCENARIOS:
         return HttpResponseNotFound()
     return render(request, "inspections/index.html", preview_context(scenario))
+
+
+@never_cache
+@require_safe
+def preview_progress(request):
+    scenario = request.GET.get("scenario")
+    step = request.GET.get("step", "")
+    if not _local_preview(request) or scenario not in PLAYABLE:
+        return HttpResponseNotFound()
+    if len(step) != 1 or step not in "0123456789":
+        return HttpResponseNotFound()
+    context = preview_context(scenario, step=int(step))
+    if context is None:
+        return HttpResponseNotFound()
+    return render(request, "inspections/index.html#snapshot", context)
 
 
 @never_cache

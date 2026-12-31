@@ -2,11 +2,12 @@
 <details open class="activity panel group">
     <summary class="flex cursor-pointer items-center gap-3 p-4 tablet:p-6">
         <h2 class="text-xl font-bold tracking-tight tablet:text-2xl">Aktivitas Agen</h2>
-        <span class="rounded-full bg-blue-50 px-2.5 py-0.5 text-sm font-bold text-brand">
+        <span id="event-count" class="rounded-full bg-blue-50 px-2.5 py-0.5 text-sm font-bold text-brand">
             {{ timeline.entries|length }}<span class="sr-only"> aktivitas pemeriksaan</span>
         </span>
         <svg class="ml-auto text-copy group-open:rotate-180" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </summary>
+    <div id="events">
     {% if timeline.entries %}
     {% timezone "Asia/Jakarta" %}
     <ol class="px-4 pb-5 tablet:px-6 tablet:pb-6">
@@ -40,4 +41,5 @@
     {% else %}
     <p class="px-4 pb-5 text-sm text-copy tablet:px-6">Belum ada aktivitas pemeriksaan.</p>
     {% endif %}
+    </div>
 </details>
