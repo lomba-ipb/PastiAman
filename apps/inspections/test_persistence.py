@@ -17,11 +17,20 @@ from .test_summary import checkpoint
 class InspectionDatabaseCase(TransactionTestCase):
     now = datetime(2026, 1, 1, 12, 30, 0, 123456, tzinfo=UTC)
 
+    def scope_models(self):
+        return None, None, None
+
     def setUp(self):
+        Deal, Revision, Evidence = self.scope_models()
+
         class RunFixture(models.Model):
             id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-            deal_id = models.TextField()
-            revision_id = models.TextField()
+            if Deal is None:
+                deal_id = models.TextField()
+                revision_id = models.TextField()
+            else:
+                deal = models.ForeignKey(Deal, on_delete=models.PROTECT)
+                revision = models.ForeignKey(Revision, on_delete=models.PROTECT)
             stage = models.TextField()
             status = models.TextField()
             schema_version = models.PositiveIntegerField()
@@ -30,7 +39,10 @@ class InspectionDatabaseCase(TransactionTestCase):
         class StepFixture(models.Model):
             run = models.ForeignKey(RunFixture, on_delete=models.PROTECT)
             sequence = models.PositiveIntegerField()
-            evidence_id = models.TextField()
+            if Evidence is None:
+                evidence_id = models.TextField()
+            else:
+                evidence = models.ForeignKey(Evidence, on_delete=models.PROTECT)
             action = models.TextField()
             tool = models.TextField()
             function_name = models.TextField(null=True)
@@ -47,11 +59,14 @@ class InspectionDatabaseCase(TransactionTestCase):
                 ]
 
         self.Run, self.Step = RunFixture, StepFixture
-        for model in (self.Run, self.Step):
+        self.create_tables(self.Run, self.Step)
+        self.initial = checkpoint([guided("right")])
+
+    def create_tables(self, *tables):
+        for model in tables:
             with connection.schema_editor() as editor:
                 editor.create_model(model)
             self.addCleanup(self.drop_table, model)
-        self.initial = checkpoint([guided("right")])
 
     def drop_table(self, model):
         with connection.schema_editor() as editor:

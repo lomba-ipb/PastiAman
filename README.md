@@ -240,6 +240,13 @@ The caller owns authorization and writes. Run
 `python manage.py test apps.inspections.test_persistence` to exercise temporary
 tables in Django's test database. Production tables are still pending.
 
+Run `python manage.py test apps.inspections.test_relationships` to exercise
+temporary UUID foreign keys for deals, revisions and original photos. Pass
+canonical string IDs to the checkpoint helpers. They compare UUID columns
+returned by Django against those strings. The test fixture derives the allowed
+photos from the revision and rejects cross-deal links. It uses both generated
+shoe photos, mocked inspection results and a simulated retry clock.
+
 ### Presell inspection summary
 
 Call `apps.inspections.agent.build_presell_summary(progress)` with a trusted

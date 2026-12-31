@@ -21,8 +21,13 @@ def run_fields(progress: PresellProgress) -> dict:
 
 
 def _check_columns(row: Mapping, expected: dict) -> None:
-    if any(key not in row or row[key] != value for key, value in expected.items()):
-        raise ValueError("Inspection columns disagree with the expected scope or snapshot")
+    for key, value in expected.items():
+        actual = row.get(key)
+        # UUID foreign keys come back as UUID objects, while checkpoint IDs are strings.
+        if key in {"deal_id", "revision_id", "evidence_id"} and isinstance(actual, UUID):
+            actual = str(actual)
+        if key not in row or actual != value:
+            raise ValueError("Inspection columns disagree with the expected scope or snapshot")
 
 
 def restore_run(
