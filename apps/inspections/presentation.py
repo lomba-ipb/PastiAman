@@ -11,7 +11,7 @@ from .schemas import (
     ActivityEntry, ActivityTimeline, DefectObservation, InspectionExecutionRecord, PresellProgress, PresellSummary,
 )
 
-_VIEWS = {
+VIEW_LABELS = {
     "front": "tampak depan", "back": "tampak belakang", "left": "sisi kiri", "right": "sisi kanan",
     "top": "tampak atas", "sole": "sol sepatu", None: "detail kerusakan",
 }
@@ -55,9 +55,9 @@ def _next_action(summary: PresellSummary) -> str:
     if summary.status == "NEEDS_EVIDENCE":
         for photo in summary.views:
             if photo.status == "MISSING":
-                return f"Unggah foto {_VIEWS[photo.angle]}."
+                return f"Unggah foto {VIEW_LABELS[photo.angle]}."
             if photo.retake_reason:
-                return f"Unggah ulang foto {_VIEWS[photo.angle]}. {_RETAKES[photo.retake_reason]}"
+                return f"Unggah ulang foto {VIEW_LABELS[photo.angle]}. {_RETAKES[photo.retake_reason]}"
     return "Lanjutkan pemeriksaan foto yang tersisa."
 
 
@@ -89,7 +89,7 @@ def _entry(record: InspectionExecutionRecord, terminal: bool) -> ActivityEntry:
     return ActivityEntry(
         sequence=record.sequence, started_at=step.started_at, duration_ms=step.duration_ms,
         evidence_id=step.evidence_id, tool=step.tool, function_name=step.function_name, angle=step.angle,
-        status=status, title=f"Foto {_VIEWS[step.angle]}", description=description,
+        status=status, title=f"Foto {VIEW_LABELS[step.angle]}", description=description,
         finding_count=step.defect_count, uncertain_count=uncertain,
     )
 
