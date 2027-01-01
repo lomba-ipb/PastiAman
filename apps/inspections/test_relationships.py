@@ -70,7 +70,7 @@ class InspectionRelationshipTests(InspectionDatabaseCase):
             after = agent.resume_presell_inspection(before, lambda key: self.storage[key].read_bytes(), now=now)
         fields = persistence.step_fields(run.pk, before, after)
         if fields is not None:
-            self.Run.objects.filter(pk=run.pk).update(**persistence.run_fields(after))
+            self.save_progress(run, after)
             self.Step.objects.create(**fields)
         return self.reload(run, self.scope(run.revision))
 
@@ -141,7 +141,10 @@ class InspectionRelationshipTests(InspectionDatabaseCase):
     def test_retry_keeps_failure_and_recovered_finding_for_the_same_original(self):
         pending = self.inspect(self.run, self.now, unavailable=True)
         self.assertEqual(pending.retry.retry_at, self.now + timedelta(seconds=90))
+        updated_at = self.run.updated_at
         self.inspect(self.run, self.now + timedelta(seconds=89))
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.updated_at, updated_at)
         self.assertEqual(self.Step.objects.count(), 1)
         done = self.inspect(self.run, pending.retry.retry_at)
         rows = self.Step.objects.filter(run=self.run, evidence=self.original).order_by("sequence").values()

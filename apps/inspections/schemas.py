@@ -127,6 +127,7 @@ class PhotoRetake(InspectionPhoto):
 
 
 PresellStatus = Literal["PENDING", "IN_PROGRESS", "RETRY_PENDING", "NEEDS_EVIDENCE", "READY_FOR_REVIEW", "FAILED"]
+StepOutcome = Literal["SUCCEEDED", "RETAKE_REQUIRED", "FAILED"]
 
 
 class PresellPlan(_InspectionOutput):
@@ -155,7 +156,7 @@ class InspectionStep(_InspectionOutput):
     angle: ShoeAngle | None
     started_at: AwareDatetime
     duration_ms: int = Field(ge=0)
-    outcome: Literal["SUCCEEDED", "RETAKE_REQUIRED", "FAILED"]
+    outcome: StepOutcome
     defect_count: int = Field(ge=0)
     retake_reason: RetakeReason | LocalRejectionReason | None = None
     error_code: FailureCode | None = None

@@ -9,6 +9,7 @@ from django.test.utils import isolate_apps
 from integrations.gemini import GeminiUnavailable
 
 from . import agent, persistence
+from .models import InspectionRunBase, InspectionStepBase
 from .test_agent import ANGLES, SCRATCH, guided, view
 from .test_summary import checkpoint
 
@@ -23,40 +24,20 @@ class InspectionDatabaseCase(TransactionTestCase):
     def setUp(self):
         Deal, Revision, Evidence = self.scope_models()
 
-        class RunFixture(models.Model):
-            id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+        class RunFixture(InspectionRunBase):
             if Deal is None:
                 deal_id = models.TextField()
                 revision_id = models.TextField()
             else:
                 deal = models.ForeignKey(Deal, on_delete=models.PROTECT)
                 revision = models.ForeignKey(Revision, on_delete=models.PROTECT)
-            stage = models.TextField()
-            status = models.TextField()
-            schema_version = models.PositiveIntegerField()
-            checkpoint = models.JSONField()
 
-        class StepFixture(models.Model):
+        class StepFixture(InspectionStepBase):
             run = models.ForeignKey(RunFixture, on_delete=models.PROTECT)
-            sequence = models.PositiveIntegerField()
             if Evidence is None:
                 evidence_id = models.TextField()
             else:
                 evidence = models.ForeignKey(Evidence, on_delete=models.PROTECT)
-            action = models.TextField()
-            tool = models.TextField()
-            function_name = models.TextField(null=True)
-            outcome = models.TextField()
-            error_code = models.TextField(null=True)
-            started_at = models.DateTimeField()
-            duration_ms = models.PositiveIntegerField()
-            record = models.JSONField()
-
-            class Meta:
-                constraints = [
-                    models.UniqueConstraint(fields=("run", "sequence"), name="fixture_run_sequence"),
-                    models.CheckConstraint(condition=models.Q(sequence__gte=1), name="fixture_positive_sequence"),
-                ]
 
         self.Run, self.Step = RunFixture, StepFixture
         self.create_tables(self.Run, self.Step)
@@ -78,11 +59,17 @@ class InspectionDatabaseCase(TransactionTestCase):
             revision_id=expected.revision_id, photos=expected.photos,
         )
 
+    def save_progress(self, run, progress):
+        fields = persistence.run_fields(progress)
+        for name, value in fields.items():
+            setattr(run, name, value)
+        run.save(update_fields=[*fields, "updated_at"])
+
     def attempt(self, run, before, result):
         now = before.retry.retry_at if before.retry else self.now
         with patch("apps.inspections.tools.inspect_photo_view", side_effect=[result]):
             after = agent.resume_presell_inspection(before, Mock(return_value=b"fixture"), now=now)
-        self.Run.objects.filter(pk=run.pk).update(**persistence.run_fields(after))
+        self.save_progress(run, after)
         self.Step.objects.create(**persistence.step_fields(run.pk, before, after))
         return self.reload(run, after)
 
@@ -97,7 +84,7 @@ class PersistenceTests(InspectionDatabaseCase):
         with patch("apps.inspections.tools.inspect_photo_view", side_effect=results):
             for _ in ANGLES:
                 progress = agent.resume_presell_inspection(progress, Mock(return_value=b"fixture"), now=self.now)
-        self.Run.objects.filter(pk=run.pk).update(**persistence.run_fields(progress))
+        self.save_progress(run, progress)
         restored = self.reload(run, progress)
         self.assertEqual(restored, progress)
         summary = agent.build_presell_summary(restored)
@@ -106,14 +93,16 @@ class PersistenceTests(InspectionDatabaseCase):
 
     def test_rejects_foreign_scope_or_inconsistent_run_columns(self):
         run = self.Run.objects.create(**persistence.run_fields(self.initial))
-        with self.assertRaises(ValueError):
-            persistence.restore_run(self.Run.objects.values().get(pk=run.pk), run_id=uuid.uuid4(),
-                                    deal_id="deal", revision_id="r1", photos=self.initial.photos)
+        row = self.Run.objects.values().get(pk=run.pk)
+        for change in ({"id": uuid.uuid4()}, {"stage": "POSTSELL"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                persistence.restore_run(row | change, run_id=run.pk, deal_id="deal",
+                                        revision_id="r1", photos=self.initial.photos)
         for change in ({"deal_id": "other"}, {"revision_id": "r2"}, {"photos": (guided("front"),)}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.reload(run, self.initial.model_copy(update=change))
         foreign = run.checkpoint["progress"] | {"revision_id": "r2"}
-        for field, value in (("status", "FAILED"), ("schema_version", 2), ("stage", "POSTSELL"),
+        for field, value in (("status", "FAILED"), ("schema_version", 2),
                              ("deal_id", "other"), ("revision_id", "r2"),
                              ("checkpoint", run.checkpoint | {"progress": foreign}),
                              ("checkpoint", run.checkpoint | {"schema_version": 2})):

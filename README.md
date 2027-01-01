@@ -232,6 +232,14 @@ Run `python manage.py test apps.inspections.test_checkpoint` offline.
 
 ### Presell database fields
 
+`InspectionRunBase` and `InspectionStepBase` in `apps.inspections.models` are
+abstract Django models. Concrete runs supply the deal and revision. Concrete
+steps supply the `run` foreign key and evidence reference. The database checks
+the presell stage, status, positive schema version, step outcome, nonnegative
+duration and positive sequence unique within each run. Include `updated_at`
+when saving selected run fields. Run `python manage.py test apps.inspections.test_models`
+to exercise these rules with temporary tables and mocked results.
+
 In `apps.inspections.persistence`, `run_fields(progress)` maps a checkpoint to
 run columns. `step_fields(run_id, before, after)` maps one attempt or returns
 `None`. For Django `values()` rows, call `restore_run(row, run_id=..., deal_id=...,
