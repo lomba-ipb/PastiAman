@@ -1,11 +1,43 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import AnonymousUser
+from django.db import IntegrityError
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.contrib.messages import get_messages
 
+from .models import Profile
+
 User = get_user_model()
+
+
+class ProfileModelTests(TestCase):
+    def test_profile_stores_optional_contact_details_and_photo_path(self):
+        user = User.objects.create_user(
+            username="rani",
+            email="rani@example.com",
+        )
+        profile = Profile.objects.create(
+            user=user,
+            domicile="Bogor, Jawa Barat",
+            whatsapp="+62 812 3456 7890",
+            instagram="@raniputri",
+            facebook="rani.putri",
+        )
+
+        self.assertEqual(user.profile, profile)
+        self.assertEqual(profile.domicile, "Bogor, Jawa Barat")
+        self.assertEqual(profile.whatsapp, "+62 812 3456 7890")
+        self.assertEqual(profile.instagram, "@raniputri")
+        self.assertEqual(profile.facebook, "rani.putri")
+        self.assertFalse(profile.photo)
+
+    def test_user_can_have_only_one_profile(self):
+        user = User.objects.create_user(username="rani")
+        Profile.objects.create(user=user)
+
+        with self.assertRaises(IntegrityError):
+            Profile.objects.create(user=user)
 
 
 class LoginLogoutViewTests(TestCase):
