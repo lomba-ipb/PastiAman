@@ -1,6 +1,12 @@
 from django.contrib import admin
 
-from apps.deals.models import Approval, ConditionRevision, Deal
+from apps.deals.models import (
+    Approval,
+    ConditionRevision,
+    Deal,
+    DealInvitation,
+    DealQuestion,
+)
 
 
 @admin.register(Deal)
@@ -18,3 +24,14 @@ class ConditionRevisionAdmin(admin.ModelAdmin):
 class ApprovalAdmin(admin.ModelAdmin):
     list_display = ("revision", "role", "user", "acknowledged_limitations", "approved_at")
     list_filter = ("role",)
+
+
+@admin.register(DealInvitation)
+class DealInvitationAdmin(admin.ModelAdmin):
+    list_display = ("deal", "target_role", "created_by", "expires_at", "accepted_at")
+    list_filter = ("target_role",)
+
+
+@admin.register(DealQuestion)
+class DealQuestionAdmin(admin.ModelAdmin):
+    list_display = ("deal", "revision", "asked_by", "photo_label", "answered_at")

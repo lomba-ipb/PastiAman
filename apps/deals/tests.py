@@ -1,14 +1,23 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+from django.utils import timezone
 
-from apps.deals.models import Approval, ConditionRevision, Deal, DealRole, DealStatus
+from apps.deals.models import (
+    Approval,
+    ConditionRevision,
+    Deal,
+    DealInvitation,
+    DealQuestion,
+    DealRole,
+    DealStatus,
+)
 
 User = get_user_model()
-
 
 class DealModelTests(TestCase):
     def setUp(self):
@@ -104,4 +113,86 @@ class DealModelTests(TestCase):
             with transaction.atomic():
                 Approval.objects.create(
                     revision=v1, user=self.outsider, role=DealRole.SELLER
+                )
+
+class DealInvitationAndQuestionModelTests(TestCase):
+    def setUp(self):
+        self.rani = User.objects.create_user(username="rani2", password="Password123!")
+        self.bima = User.objects.create_user(username="bima2", password="Password123!")
+        self.deal = Deal.objects.create(seller=self.rani, created_by=self.rani)
+
+    def test_invitation_generates_unique_token_and_tracks_usability(self):
+        inv1 = DealInvitation.objects.create(
+            deal=self.deal, target_role=DealRole.BUYER, created_by=self.rani
+        )
+        inv2 = DealInvitation.objects.create(
+            deal=self.deal, target_role=DealRole.SELLER, created_by=self.bima
+        )
+
+        self.assertGreaterEqual(len(inv1.token), 32)
+        self.assertNotEqual(inv1.token, inv2.token)
+        self.assertTrue(inv1.is_usable())
+
+        self.assertTrue(inv1.is_expired(now=inv1.expires_at))
+        self.assertFalse(inv1.is_usable(now=inv1.expires_at + timedelta(seconds=1)))
+
+        inv1.revoked_at = timezone.now()
+        inv1.save(update_fields=["revoked_at"])
+        self.assertTrue(inv1.is_revoked())
+        self.assertFalse(inv1.is_usable())
+
+        inv2.accepted_by = self.rani
+        inv2.accepted_at = timezone.now()
+        inv2.save(update_fields=["accepted_by", "accepted_at"])
+        self.assertTrue(inv2.is_used())
+        self.assertFalse(inv2.is_usable())
+
+    def test_invitation_requires_paired_acceptance_fields(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                DealInvitation.objects.create(
+                    deal=self.deal,
+                    target_role=DealRole.BUYER,
+                    created_by=self.rani,
+                    accepted_at=timezone.now(),
+                )
+
+    def test_question_tracks_open_answered_and_resulting_revision(self):
+        v1 = ConditionRevision.objects.create(
+            deal=self.deal, version=1, item_name="Nike AF1", created_by=self.rani
+        )
+        question = DealQuestion.objects.create(
+            deal=self.deal,
+            revision=v1,
+            asked_by=self.bima,
+            photo_label="Ujung sepatu kiri",
+            question_text="Kak, lecet di ujung kiri itu sampai sobek nggak?",
+        )
+        self.assertFalse(question.is_answered)
+
+        v2 = ConditionRevision.objects.create(
+            deal=self.deal, version=2, item_name="Nike AF1", created_by=self.rani
+        )
+        question.answer_text = "Tidak sobek, hanya lecet di permukaan."
+        question.answered_by = self.rani
+        question.answered_at = timezone.now()
+        question.resulting_revision = v2
+        question.save()
+
+        question.refresh_from_db()
+        self.assertTrue(question.is_answered)
+        self.assertEqual(question.resulting_revision, v2)
+
+    def test_question_requires_paired_answer_fields(self):
+        v1 = ConditionRevision.objects.create(
+            deal=self.deal, version=1, item_name="Nike AF1", created_by=self.rani
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                DealQuestion.objects.create(
+                    deal=self.deal,
+                    revision=v1,
+                    asked_by=self.bima,
+                    question_text="Masih mulus?",
+                    answered_by=self.rani,
                 )

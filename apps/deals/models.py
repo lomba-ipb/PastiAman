@@ -1,8 +1,19 @@
+import secrets
 import uuid
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
+from django.utils import timezone
+
+
+def generate_invite_token():
+    return secrets.token_urlsafe(32)
+
+
+def default_invite_expiry():
+    return timezone.now() + timedelta(hours=24)
 
 
 class DealRole(models.TextChoices):
@@ -174,3 +185,116 @@ class Approval(models.Model):
 
     def __str__(self):
         return f"{self.role} approved v{self.revision.version}"
+
+class DealInvitation(models.Model):
+    deal = models.ForeignKey(
+        Deal,
+        on_delete=models.CASCADE,
+        related_name="invitations",
+    )
+    token = models.CharField(
+        max_length=64,
+        unique=True,
+        default=generate_invite_token,
+        editable=False,
+    )
+    target_role = models.CharField(max_length=10, choices=DealRole.choices)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_deal_invitations",
+    )
+    expires_at = models.DateTimeField(default=default_invite_expiry)
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="accepted_deal_invitations",
+        null=True,
+        blank=True,
+    )
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(accepted_at__isnull=True, accepted_by__isnull=True)
+                | Q(accepted_at__isnull=False, accepted_by__isnull=False),
+                name="deals_invitation_acceptance_fields_paired",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Invite {self.target_role} for {self.deal_id}"
+
+    def is_expired(self, now=None):
+        return (now or timezone.now()) >= self.expires_at
+
+    def is_used(self):
+        return self.accepted_at is not None
+
+    def is_revoked(self):
+        return self.revoked_at is not None
+
+    def is_usable(self, now=None):
+        return (
+            not self.is_used()
+            and not self.is_revoked()
+            and not self.is_expired(now=now)
+        )
+
+
+class DealQuestion(models.Model):
+    deal = models.ForeignKey(
+        Deal,
+        on_delete=models.CASCADE,
+        related_name="questions",
+    )
+    revision = models.ForeignKey(
+        ConditionRevision,
+        on_delete=models.CASCADE,
+        related_name="questions",
+    )
+    asked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="asked_deal_questions",
+    )
+    photo_label = models.CharField(max_length=120, blank=True)
+    question_text = models.TextField()
+    answer_text = models.TextField(blank=True)
+    answered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="answered_deal_questions",
+        null=True,
+        blank=True,
+    )
+    answered_at = models.DateTimeField(null=True, blank=True)
+    resulting_revision = models.ForeignKey(
+        ConditionRevision,
+        on_delete=models.SET_NULL,
+        related_name="originating_questions",
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(answered_at__isnull=True, answered_by__isnull=True)
+                | Q(answered_at__isnull=False, answered_by__isnull=False),
+                name="deals_question_answer_fields_paired",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Question on v{self.revision.version} ({self.deal_id})"
+
+    @property
+    def is_answered(self):
+        return self.answered_at is not None
