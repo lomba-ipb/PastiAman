@@ -122,13 +122,13 @@ class HomepageTests(TestCase):
         self.assertNotContains(self.client.get(reverse("landing")), 'href="/beranda/"')
         self.assertRedirects(self.client.get(reverse("homepage")), reverse("landing"))
 
-    def test_member_gets_homepage_with_placeholder_profile(self):
+    def test_member_without_first_name_sees_username_on_homepage(self):
         self.client.force_login(self.user)
         response = self.client.get(reverse("homepage"))
         self.assertTemplateUsed(response, "core/homepage/index.html")
         self.assertContains(response, 'lang="id"')
         self.assertContains(response, 'aria-current="page"')
-        self.assertContains(response, "Rani")
+        self.assertContains(response, f'aria-label="Profil {self.user.get_username()}"')
         self.assertContains(response, static("css/homepage-tailwind.css"))
         self.assertNotContains(response, "landing-tailwind.css")
 

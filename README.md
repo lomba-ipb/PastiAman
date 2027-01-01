@@ -59,15 +59,7 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    untuk sistem operasi dan arsitektur kamu. Simpan di direktori proyek dengan
    nama `tailwindcss.exe` di Windows atau `tailwindcss` di macOS/Linux. Di
    macOS/Linux, jalankan `chmod +x ./tailwindcss` setelah mengunduhnya.
-   Buat stylesheet landing page, beranda, dan halaman akun dengan perintah berikut:
-
-   ```bash
-   ./tailwindcss --input styles/landing.css --output static/css/landing-tailwind.css --minify
-   ./tailwindcss --input styles/homepage.css --output static/css/homepage-tailwind.css --minify
-   ./tailwindcss --input styles/auth.css --output static/css/auth-tailwind.css --minify
-   ```
-
-   Tambahkan `--watch` untuk membangun ulang stylesheet saat template atau CSS berubah.
+   Langkah ini hanya perlu dilakukan sekali.
 
 5. Jalankan migrasi basis data:
 
@@ -81,6 +73,15 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    python manage.py runserver
    ```
 
+   Saat `DEBUG=True`, server otomatis menjalankan Tailwind untuk setiap file
+   `styles/*.css` kecuali `theme.css` yang dipakai bersama. Tailwind membuat
+   `static/css/<nama>-tailwind.css` saat server dimulai dan memperbaruinya
+   saat CSS atau sumber yang tercantum di `@source` berubah. Muat ulang
+   halaman untuk melihat hasilnya. Hentikan server untuk menghentikan Tailwind.
+
+   Untuk memakai CSS yang sudah ada, jalankan `python manage.py runserver --no-tailwind`.
+   Tailwind juga tidak dijalankan dengan `--nostatic` atau `DEBUG=False`.
+
 7. Buka <http://127.0.0.1:8000> di browser.
    Klik **Masuk** untuk membuka `/akun/masuk/`. Jika belum punya akun,
    daftar di `/akun/daftar/`. Setelah masuk atau mendaftar, kamu akan
@@ -89,10 +90,12 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
-to generate all three stylesheets before Vercel runs Django's `collectstatic`.
-For other hosts, run all three Tailwind commands in step 4 before `collectstatic`,
-including the login and registration stylesheet:
+to generate the landing, homepage, and auth stylesheets before `collectstatic`.
+For other hosts, install the CLI from step 4 and build the stylesheets before
+`collectstatic`:
 
 ```bash
-./tailwindcss --input styles/auth.css --output static/css/auth-tailwind.css --minify
+for page in landing homepage auth; do
+    ./tailwindcss --input "styles/$page.css" --output "static/css/$page-tailwind.css" --minify
+done
 ```
