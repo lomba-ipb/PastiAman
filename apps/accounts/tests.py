@@ -1,18 +1,22 @@
 from io import BytesIO
 import tempfile
+import smtplib
+from unittest.mock import PropertyMock, patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import AnonymousUser
 from django.core import mail
-from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.files.uploadedfile import SimpleUploadedFile, UploadedFile
 from django.db import IntegrityError
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.contrib.messages import get_messages
 from PIL import Image
 
+from .forms import ProfileAccountForm, ProfilePasswordChangeForm
 from .models import Profile
+from .services import send_login_notification
 
 User = get_user_model()
 
@@ -279,8 +283,25 @@ class ProfilePageTests(TestCase):
         self.assertContains(response, reverse("accounts:profile-settings"))
         self.assertContains(response, "Menu akun Rani Putri")
 
+    def test_account_pages_link_back_to_homepage_without_marking_it_active(self):
+        self.client.force_login(self.user)
 
-@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+        for url in (self.profile_url, self.edit_url, reverse("accounts:profile-settings")):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                main_nav = response.content.decode().split(
+                    '<nav aria-label="Utama"', maxsplit=1
+                )[1].split("</nav>", maxsplit=1)[0]
+                self.assertIn('href="/beranda/"', main_nav)
+                self.assertNotIn('aria-current="page"', main_nav)
+
+
+@override_settings(MAILERS={
+    "default": {
+        "BACKEND": "django.core.mail.backends.locmem.EmailBackend",
+        "OPTIONS": {},
+    },
+})
 class LoginLogoutViewTests(TestCase):
     def setUp(self):
         self.login_url = reverse("accounts:login")
@@ -333,6 +354,34 @@ class LoginLogoutViewTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(len(mail.outbox), 0)
+
+    def test_login_notification_logs_smtp_failure_without_blocking_login(self):
+        with patch(
+            "apps.accounts.services.EmailMessage.send",
+            side_effect=smtplib.SMTPException("SMTP unavailable"),
+        ):
+            with self.assertLogs("apps.accounts.services", level="WARNING") as logs:
+                response = self.client.post(
+                    self.login_url,
+                    {"email": self.user.email, "password": self.password},
+                )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("SMTPException", logs.output[0])
+
+    def test_login_notification_logs_os_error_without_blocking_login(self):
+        with patch(
+            "apps.accounts.services.EmailMessage.send",
+            side_effect=OSError("SMTP unavailable"),
+        ):
+            with self.assertLogs("apps.accounts.services", level="WARNING") as logs:
+                response = self.client.post(
+                    self.login_url,
+                    {"email": self.user.email, "password": self.password},
+                )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("OSError", logs.output[0])
 
     def test_protected_link_returns_to_original_query_after_login_retry(self):
         destination = "/undangan/42/?tab=detail&lang=id"

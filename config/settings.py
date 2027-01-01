@@ -169,14 +169,24 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 
 
-# Email. Configure SMTP through environment variables for delivery outside local development.
-EMAIL_BACKEND = os.getenv(
-    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
-)
-EMAIL_HOST = os.getenv("EMAIL_HOST", "")
-EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
-EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
-EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "10"))
-EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").strip().lower() in {"true", "1", "yes"}
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "PastiAman <noreply@localhost>")
+# Django 6.1 mailer configuration. EMAIL_* are environment variable names only.
+mailer_backend = os.getenv("EMAIL_BACKEND") or "django.core.mail.backends.console.EmailBackend"
+mailer_options = {}
+if mailer_backend == "django.core.mail.backends.smtp.EmailBackend":
+    mailer_options = {
+        "host": os.getenv("EMAIL_HOST") or "localhost",
+        "port": int(os.getenv("EMAIL_PORT") or "587"),
+        "username": os.getenv("EMAIL_HOST_USER") or "",
+        "password": os.getenv("EMAIL_HOST_PASSWORD") or "",
+        "use_tls": (os.getenv("EMAIL_USE_TLS") or "true").strip().lower()
+        in {"true", "1", "yes"},
+        "timeout": int(os.getenv("EMAIL_TIMEOUT") or "5"),
+    }
+
+MAILERS = {
+    "default": {
+        "BACKEND": mailer_backend,
+        "OPTIONS": mailer_options,
+    },
+}
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL") or "PastiAman <noreply@localhost>"
