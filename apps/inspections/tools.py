@@ -9,8 +9,9 @@ from integrations import gemini
 
 from . import prompts, quality
 from .schemas import (
-    ComparisonDeal, ComparisonEvidence, ComparisonRevision, CoverageResult, DefectCloseupReport,
-    DefectCloseupResult, ImageQualityResult, InspectionFailure, InspectionPhoto, PhotoPair,
+    ComparisonDeal, ComparisonEvidence, ComparisonFinding, ComparisonReport, ComparisonResult,
+    ComparisonRevision, CoverageResult, DefectCloseupReport, DefectCloseupResult, ImageQualityResult,
+    InspectionFailure, InspectionPhoto, PairEligibility, PhotoPair,
     PostsellPairing, PostsellQuality, PostsellView, RetakeReason, RevisionApproval,
     ShoeCoverageReport, ShoeViewReport, VisualInspectionResult,
 )
@@ -163,6 +164,66 @@ def check_postsell_coverage(
     if name == "request_view" and reason is None:
         raise gemini.InvalidGeminiResponse("Unsupported retake proposal")
     return PostsellView(local=local, report=report, function_name=name, retake_reason=reason)
+
+
+_COMPARISON_OUTCOMES = {
+    "NO_VISIBLE_CHANGE": ("UNCHANGED", "Tidak terlihat perubahan pada bagian ini."),
+    "APPROVED_DEFECT_VISIBLE": ("KNOWN_DEFECT", "Indikasi yang tercatat sebelumnya masih terlihat."),
+    "DEFECT_ONLY_ON_DELIVERY": ("POSSIBLE_NEW_DEFECT", "Indikasi kerusakan hanya terlihat pada foto penerimaan."),
+    "LIGHTING_DIFFERENCE": ("INSUFFICIENT_EVIDENCE", "Perbedaan pencahayaan menyulitkan perbandingan."),
+    "UNCLEAR_DETAIL": ("INSUFFICIENT_EVIDENCE", "Detail bagian ini sulit dibandingkan."),
+    "DESIGN_DIFFERENCE": ("POSSIBLE_ITEM_MISMATCH", "Desain bagian ini tampak berbeda dan perlu ditinjau."),
+}
+
+
+def record_comparison_observations(
+    pairing: PostsellPairing, eligibility: PairEligibility, arguments: dict,
+) -> ComparisonResult:
+    """Bind one complete region report to the authorized pair without reading either original."""
+    pair = get_photo_pair(pairing, eligibility.pair.angle)
+    baseline = eligibility.baseline
+    if (
+        eligibility.status != "COMPARABLE" or eligibility.pair != pair
+        or (eligibility.deal_id, eligibility.revision_id) != (pairing.deal_id, pairing.revision_id)
+        or eligibility.known_defects != pairing.known_defects
+        or baseline.status != "SUFFICIENT" or baseline.retake_reason
+        or baseline.missing_regions or baseline.partial_regions or baseline.unclear_regions
+        or not isinstance(eligibility.delivery, PostsellView)
+    ):
+        raise ValueError("Expected a comparable pair from the current approved revision")
+    reason, _ = _assess_view(eligibility.delivery.report, pair.angle)
+    if reason:
+        raise ValueError("Delivery coverage no longer supports comparison")
+    try:
+        report = ComparisonReport.model_validate(arguments)
+    except ValidationError:
+        raise gemini.InvalidGeminiResponse("Invalid comparison observations") from None
+    required = SHOE_REGIONS[pair.angle]
+    rows = {row.region: row for row in report.observations}
+    if len(rows) != len(report.observations) or rows.keys() != set(required):
+        raise gemini.InvalidGeminiResponse("Expected one comparison per required region")
+
+    findings = []
+    referenced = set()
+    for region in required:
+        row = rows[region]
+        approved = None
+        index = row.known_defect_index
+        if index is not None:
+            if index in referenced or index >= len(pairing.known_defects):
+                raise gemini.InvalidGeminiResponse("Repeated or unknown approved defect")
+            referenced.add(index)
+            approved = pairing.known_defects[index]
+            if (approved.evidence_id, approved.angle, approved.type) != (
+                pair.presell_id, pair.angle, row.defect_type,
+            ):
+                raise gemini.InvalidGeminiResponse("Approved defect does not match the photo or type")
+        classification, description = _COMPARISON_OUTCOMES[row.observation]
+        findings.append(ComparisonFinding(
+            **row.model_dump(), angle=pair.angle, presell_id=pair.presell_id, postsell_id=pair.postsell_id,
+            known_defect=approved, classification=classification, description=description,
+        ))
+    return ComparisonResult(deal_id=pairing.deal_id, revision_id=pairing.revision_id, findings=tuple(findings))
 
 
 def check_image_quality(image_bytes: bytes) -> ImageQualityResult:

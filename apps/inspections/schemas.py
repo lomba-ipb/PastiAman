@@ -33,10 +33,13 @@ class _InspectionOutput(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True, frozen=True)
 
 
+DefectType = Literal["SCRATCH", "SCUFF", "STAIN", "TEAR", "SOLE_WEAR", "SEPARATION", "OTHER"]
+
+
 class DefectObservation(_InspectionOutput):
     """A visible indication in one presell photo, pending human review."""
 
-    type: Literal["SCRATCH", "SCUFF", "STAIN", "TEAR", "SOLE_WEAR", "SEPARATION", "OTHER"]
+    type: DefectType
     location: str = Field(min_length=1, max_length=100)
     description: str = Field(min_length=1, max_length=300)
     visibility: Literal["CLEAR", "UNCERTAIN"]
@@ -356,6 +359,44 @@ class PairEligibility(_RevisionRef):
         if self.delivery is None:
             return "INSUFFICIENT_BASELINE"
         return "POSTSELL_RETAKE_REQUIRED" if self.delivery.retake_reason else "COMPARABLE"
+
+
+class ComparisonObservation(_InspectionOutput):
+    region: ShoeRegion
+    observation: Literal[
+        "NO_VISIBLE_CHANGE", "APPROVED_DEFECT_VISIBLE", "DEFECT_ONLY_ON_DELIVERY",
+        "LIGHTING_DIFFERENCE", "UNCLEAR_DETAIL", "DESIGN_DIFFERENCE",
+    ]
+    defect_type: DefectType | None = None
+    known_defect_index: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_defect(self):
+        known = self.observation == "APPROVED_DEFECT_VISIBLE"
+        if known != (self.known_defect_index is not None):
+            raise ValueError("Only approved defects require a reference")
+        if (known or self.observation == "DEFECT_ONLY_ON_DELIVERY") != (self.defect_type is not None):
+            raise ValueError("Defect type must match the observation")
+        return self
+
+
+class ComparisonReport(_InspectionOutput):
+    observations: list[ComparisonObservation] = Field(min_length=2, max_length=4)
+
+
+class ComparisonFinding(ComparisonObservation):
+    angle: ShoeAngle
+    presell_id: str
+    postsell_id: str
+    known_defect: SummaryFinding | None
+    classification: Literal[
+        "UNCHANGED", "KNOWN_DEFECT", "POSSIBLE_NEW_DEFECT", "INSUFFICIENT_EVIDENCE", "POSSIBLE_ITEM_MISMATCH",
+    ]
+    description: str = Field(min_length=1, max_length=300)
+
+
+class ComparisonResult(_RevisionRef):
+    findings: tuple[ComparisonFinding, ...]
 
 
 class SummaryFailure(InspectionPhoto):

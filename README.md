@@ -482,6 +482,24 @@ The result keeps the approved view summary, original known defect references
 and any delivery check. Run `python manage.py test apps.inspections.test_pair_eligibility`
 with mocked presell observations, storage and Gemini responses.
 
+### Postsell comparison findings
+
+Call `apps.inspections.tools.record_comparison_observations(pairing, eligibility, arguments)`
+with the current authorized pairing, its server-produced `COMPARABLE` decision
+and a `ComparisonReport` argument dictionary. Supply one observation per
+required region. Django assigns the classification, Indonesian description
+and both evidence IDs. Lighting differences and unclear details yield
+`INSUFFICIENT_EVIDENCE`. Each finding applies only to its region.
+
+For `APPROVED_DEFECT_VISIBLE`, supply the defect type and a zero-based
+`known_defect_index` into the original `pairing.known_defects` tuple. The index
+must match the seller photo, angle and type and may be used once per report.
+Approved locations are free text, so a human must confirm the physical match.
+Invalid arguments reject the entire report. This helper performs no I/O.
+
+Run `python manage.py test apps.inspections.test_comparison` for offline checks
+using both generated shoes and mocked observations.
+
 ### Local inspection preview
 
 With `DEBUG=True`, open <http://127.0.0.1:8000/inspeksi/pratinjau/> and use
