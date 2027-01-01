@@ -1,0 +1,23 @@
+{% extends "deals/_layout.html" %}
+{% block title %}{{ revision.item_name|default:"Ruang transaksi" }} — PastiAman{% endblock %}
+{% block deals_content %}
+<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <span class="inline-block rounded-full bg-[#edf4ff] px-3 py-1 text-xs font-semibold text-brand">{{ deal.get_status_display }}</span>
+        <h1 class="mt-2 text-2xl tablet:text-3xl">{{ revision.item_name }}</h1>
+        <p class="mt-1 text-sm">Peran kamu: <b class="text-ink">{{ role|title }}</b>{% if revision %} · Versi {{ revision.version }}{% endif %}</p>
+    </div>
+    <a href="{% url 'homepage' %}" class="deal-btn-secondary">Transaksi saya</a>
+</div>
+{% if revision %}
+<section class="deal-card space-y-3">
+    <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#e6ebf3] pb-3">
+        <p class="text-sm">Ukuran/varian: <b class="text-ink">{{ revision.item_size|default:"-" }}</b></p>
+        <p class="text-lg font-bold text-ink">{% if revision.price is not None %}Rp{{ revision.price|floatformat:0 }}{% else %}Harga belum dicatat{% endif %}</p>
+    </div>
+    {% if revision.description %}<div><h2 class="text-sm">Deskripsi</h2><p class="mt-1 text-sm">{{ revision.description }}</p></div>{% endif %}
+    {% if revision.known_defects %}<div><h2 class="text-sm">Minus yang dicatat</h2><p class="mt-1 text-sm">{{ revision.known_defects }}</p></div>{% endif %}
+    {% if revision.shipping_terms %}<div><h2 class="text-sm">Ketentuan pengiriman</h2><p class="mt-1 text-sm">{{ revision.shipping_terms }}</p></div>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

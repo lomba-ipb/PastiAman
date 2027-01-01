@@ -1,0 +1,41 @@
+{% extends "deals/_layout.html" %}
+{% block title %}{% if is_buyer_flow %}Minta detail barang{% else %}Catat kondisi barang{% endif %} — PastiAman{% endblock %}
+{% block deals_content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <h1 class="text-2xl tablet:text-3xl">{% if is_buyer_flow %}Minta detail barang{% else %}Catat kondisi barang{% endif %}</h1>
+        <p class="mt-1 text-sm">{% if is_buyer_flow %}Buat ruang permintaan lalu bagikan ke penjual lewat WhatsApp.{% else %}Catat kondisi, minus, dan ketentuan sebelum mengundang pembeli.{% endif %}</p>
+    </div>
+    <div class="flex gap-2">
+        <a href="{% url 'deals:create' %}?role=seller" class="rounded-full px-3.5 py-1.5 text-xs {% if not is_buyer_flow %}bg-brand text-white{% else %}border border-[#cbd5e1] bg-white text-copy{% endif %}">Jalur Penjual</a>
+        <a href="{% url 'deals:create' %}?role=buyer" class="rounded-full px-3.5 py-1.5 text-xs {% if is_buyer_flow %}bg-brand text-white{% else %}border border-[#cbd5e1] bg-white text-copy{% endif %}">Jalur Pembeli</a>
+    </div>
+</div>
+<form method="post" class="deal-card max-w-2xl space-y-4">
+    {% csrf_token %}
+    {{ form.creator_role }}
+    {% if form.non_field_errors %}<div class="rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ form.non_field_errors }}</div>{% endif %}
+    <div>
+        <label class="deal-label" for="{{ form.item_name.id_for_label }}">{{ form.item_name.label }}</label>
+        {{ form.item_name }}{{ form.item_name.errors }}
+    </div>
+    <div class="grid gap-4 phone:grid-cols-2">
+        <div><label class="deal-label" for="{{ form.item_size.id_for_label }}">{{ form.item_size.label }}</label>{{ form.item_size }}</div>
+        {% if not is_buyer_flow %}
+            <div><label class="deal-label" for="{{ form.price.id_for_label }}">{{ form.price.label }}</label>{{ form.price }}{{ form.price.errors }}</div>
+        {% endif %}
+    </div>
+    <div>
+        <label class="deal-label" for="{{ form.description.id_for_label }}">{% if is_buyer_flow %}Pesan untuk penjual{% else %}Deskripsi barang{% endif %}</label>
+        {{ form.description }}
+    </div>
+    {% if not is_buyer_flow %}
+        <div><label class="deal-label" for="{{ form.known_defects.id_for_label }}">{{ form.known_defects.label }}</label>{{ form.known_defects }}</div>
+        <div><label class="deal-label" for="{{ form.shipping_terms.id_for_label }}">{{ form.shipping_terms.label }}</label>{{ form.shipping_terms }}</div>
+    {% endif %}
+    <div class="flex flex-wrap gap-3 pt-2">
+        <button type="submit" class="deal-btn-primary">{% if is_buyer_flow %}Buat ruang permintaan{% else %}Simpan draf{% endif %}</button>
+        <a href="{% url 'homepage' %}" class="deal-btn-secondary">Kembali ke beranda</a>
+    </div>
+</form>
+{% endblock %}

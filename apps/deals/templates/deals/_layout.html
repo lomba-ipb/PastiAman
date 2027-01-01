@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load static %}
+{% block lang %}id{% endblock %}
+{% block extra_head %}
+<link rel="icon" href="{% static 'images/landing/monogram.svg' %}">
+<link rel="stylesheet" href="{% static 'css/deals-tailwind.css' %}">
+{% block deals_head %}{% endblock %}
+{% endblock %}
+{% block content %}
+<header class="border-b border-[#e5ebf5] bg-white">
+    <div class="deal-container flex h-[72px] items-center justify-between gap-4">
+        <a href="{% url 'homepage' %}" class="flex items-center">
+            <img class="w-[138px] tablet:w-[162px]" src="{% static 'images/landing/logo.svg' %}" width="162" height="30" alt="PastiAman">
+        </a>
+        <nav aria-label="Utama" class="mr-auto ml-8 hidden gap-7 text-sm text-copy tablet:flex">
+            <a href="{% url 'homepage' %}" class="hover:text-brand">Beranda</a>
+            <a href="{% url 'deals:create' %}" class="hover:text-brand">Catat kondisi</a>
+            <a href="{% url 'landing' %}#tanya-jawab" class="hover:text-brand">Bantuan</a>
+        </nav>
+        <div class="flex items-center gap-3 text-sm">
+            {% if request.user.is_authenticated %}
+                <span class="rounded-full bg-[#edf4ff] px-3 py-1 font-semibold text-brand">{{ display_name }}</span>
+            {% else %}
+                <a href="{% url 'accounts:login' %}" class="text-ink hover:text-brand">Masuk</a>
+                <a href="{% url 'accounts:register' %}" class="rounded-full bg-ink px-4 py-1.5 text-white">Daftar</a>
+            {% endif %}
+        </div>
+    </div>
+</header>
+<main class="min-h-[calc(100vh-140px)] bg-[#f7faff] py-6 tablet:py-9">
+    <div class="deal-container">
+        {% if messages %}
+            <div class="mb-5 space-y-2" role="status">
+                {% for message in messages %}
+                    <div class="rounded-xl border px-4 py-3 text-sm {% if message.tags == 'error' %}border-red-200 bg-red-50 text-red-700{% else %}border-[#b0cafa] bg-[#edf4ff] text-ink{% endif %}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% block deals_content %}{% endblock %}
+    </div>
+</main>
+{% endblock %}
