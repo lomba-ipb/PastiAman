@@ -66,3 +66,22 @@ class DealDraftAndRoomViewTests(TestCase):
         self.client.force_login(self.outsider)
         response = self.client.get(reverse("deals:detail", args=[deal.id]))
         self.assertEqual(response.status_code, 403)
+
+    def test_homepage_lists_user_deals_and_links_to_deal_actions(self):
+        self.client.force_login(self.rani)
+        self.client.post(
+            reverse("deals:create"),
+            {
+                "creator_role": DealRole.SELLER,
+                "item_name": "Jaket Denim Vintage",
+                "price": "350000",
+            },
+        )
+        deal = Deal.objects.get()
+
+        home = self.client.get(reverse("homepage"))
+        self.assertContains(home, reverse("deals:create"))
+        self.assertContains(home, reverse("deals:invite_open"))
+        self.assertContains(home, reverse("deals:detail", args=[deal.id]))
+        self.assertContains(home, "Jaket Denim Vintage")
+        self.assertContains(home, "Rp350.000")

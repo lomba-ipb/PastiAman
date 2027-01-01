@@ -128,7 +128,7 @@ class HomepageTests(TestCase):
         self.assertTemplateUsed(response, "core/homepage/index.html")
         self.assertContains(response, 'lang="id"')
         self.assertContains(response, 'aria-current="page"')
-        self.assertContains(response, "Rani")
+        self.assertContains(response, "member")
         self.assertContains(response, static("css/homepage-tailwind.css"))
         self.assertNotContains(response, "landing-tailwind.css")
 
@@ -140,8 +140,8 @@ class HomepageTests(TestCase):
         self.assertContains(response, 'id="mulai-transaksi"')
         self.assertContains(response, 'href="#mulai-transaksi"')
 
+    @override_settings(DEBUG=True)
     def test_example_transactions(self):
-        self.client.force_login(self.user)
         response = self.client.get(reverse("homepage"))
         self.assertContains(response, 'href="#transaksi"')
         self.assertContains(response, 'data-role="seller"', count=2)
@@ -161,6 +161,13 @@ class HomepageTests(TestCase):
         self.assertNotContains(response, "data-role=")
 
     def test_role_filters_reflect_available_transactions(self):
+        from apps.deals.models import DealRole
+        from apps.deals.services import create_deal
+
+        create_deal(actor=self.user, creator_role=DealRole.SELLER, item_name="Barang 1")
+        create_deal(actor=self.user, creator_role=DealRole.SELLER, item_name="Barang 2")
+        create_deal(actor=self.user, creator_role=DealRole.BUYER, item_name="Barang 3")
+
         self.client.force_login(self.user)
         response = self.client.get(reverse("homepage"))
         self.assertEqual(response.context["filters"], [
