@@ -11,7 +11,8 @@ from . import prompts, quality
 from .schemas import (
     ComparisonDeal, ComparisonEvidence, ComparisonRevision, CoverageResult, DefectCloseupReport,
     DefectCloseupResult, ImageQualityResult, InspectionFailure, InspectionPhoto, PhotoPair,
-    PostsellPairing, PostsellQuality, RetakeReason, RevisionApproval, ShoeViewReport, VisualInspectionResult,
+    PostsellPairing, PostsellQuality, PostsellView, RetakeReason, RevisionApproval,
+    ShoeCoverageReport, ShoeViewReport, VisualInspectionResult,
 )
 
 
@@ -116,10 +117,18 @@ def check_postsell_quality(
     pairing: PostsellPairing, angle: ShoeAngle, load_image: Callable[[str], bytes],
 ) -> PostsellQuality | InspectionFailure:
     """Check one guided buyer photo from an authorized pair_postsell_photos result."""
+    local, _ = _prepare_postsell_photo(pairing, angle, load_image)
+    return local
+
+
+def _prepare_postsell_photo(
+    pairing: PostsellPairing, angle: ShoeAngle, load_image: Callable[[str], bytes],
+) -> tuple[PostsellQuality | InspectionFailure, bytes | None]:
     pairs = {pair.angle: pair for pair in pairing.pairs}
     if angle not in pairs or len(pairs) != len(pairing.pairs):
         raise ValueError("Expected one pair for the requested angle")
     pair = pairs[angle]
+    data = None
     measured = None
     if pair.postsell_id is not None:
         ids = [*pairing.presell_closeup_ids, *pairing.postsell_closeup_ids]
@@ -129,11 +138,27 @@ def check_postsell_quality(
             raise ValueError("Ambiguous evidence reference")
         data = load_evidence_image(pair.postsell_id, load_image)
         if isinstance(data, InspectionFailure):
-            return data
+            return data, None
         measured = check_image_quality(data)
     return PostsellQuality(
         deal_id=pairing.deal_id, revision_id=pairing.revision_id, pair=pair, quality=measured,
-    )
+    ), data
+
+
+def check_postsell_coverage(
+    pairing: PostsellPairing, angle: ShoeAngle, load_image: Callable[[str], bytes],
+) -> PostsellQuality | PostsellView | InspectionFailure:
+    """Only the buyer's locally accepted original may reach Gemini."""
+    local, data = _prepare_postsell_photo(pairing, angle, load_image)
+    if data is None or isinstance(local, InspectionFailure) or local.status != "READY_FOR_VISUAL_CHECK":
+        return local
+
+    instruction = prompts.POSTSELL_VIEW.format(angle=angle, regions=", ".join(SHOE_REGIONS[angle]))
+    name, report = _request_checked_photo(data, instruction, ShoeCoverageReport, prompts.VIEW_FUNCTIONS)
+    reason, _ = _assess_view(report, angle)
+    if name == "request_view" and reason is None:
+        raise gemini.InvalidGeminiResponse("Unsupported retake proposal")
+    return PostsellView(local=local, report=report, function_name=name, retake_reason=reason)
 
 
 def check_image_quality(image_bytes: bytes) -> ImageQualityResult:
@@ -173,7 +198,7 @@ def check_image_quality(image_bytes: bytes) -> ImageQualityResult:
 
 
 def _view_retake_reason(
-    report: ShoeViewReport, expected_angle: str, *, incomplete: bool, unclear: bool
+    report: ShoeCoverageReport, expected_angle: str, *, incomplete: bool, unclear: bool
 ) -> RetakeReason | None:
     if not report.item_visible:
         return "ITEM_NOT_VISIBLE"
@@ -206,14 +231,20 @@ def _request_photo_report[Report: BaseModel](
     image_quality = check_image_quality(image_bytes)
     if not image_quality.is_usable:
         raise PhotoRejected(image_quality)
+    name, report = _request_checked_photo(image_bytes, instruction, report_type, functions)
+    return name, report, image_quality
 
+
+def _request_checked_photo[Report: BaseModel](
+    image_bytes: bytes, instruction: str, report_type: type[Report], functions: dict[str, str],
+) -> tuple[str, Report]:
     # The quality check has verified the input is a still JPEG or PNG.
     mime_type = "image/jpeg" if image_bytes.startswith(b"\xff\xd8") else "image/png"
     name, arguments = gemini.request_image_function(
         image_bytes, mime_type, instruction, report_type.model_json_schema(), functions,
     )
     try:
-        return name, report_type.model_validate(arguments), image_quality
+        return name, report_type.model_validate(arguments)
     except ValidationError:
         raise gemini.InvalidGeminiResponse("Invalid photo inspection output") from None
 
@@ -228,6 +259,22 @@ def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -
         image_bytes, instruction, ShoeViewReport, prompts.VIEW_FUNCTIONS,
     )
 
+    reason, coverage = _assess_view(report, expected_angle)
+    if report.defects and reason:
+        raise gemini.InvalidGeminiResponse("Defects reported without sufficient evidence")
+
+    if reason is None and "POSSIBLE_BLUR" in image_quality.issues:
+        reason = "POSSIBLE_BLUR"
+
+    if name == "request_view":
+        return request_view(report, reason, **coverage)
+    if name == "record_view_observations":
+        return record_view_observations(report, reason, **coverage)
+    raise gemini.InvalidGeminiResponse("Unexpected guided inspection function")
+
+
+def _assess_view(report: ShoeCoverageReport, expected_angle: str):
+    required = SHOE_REGIONS[expected_angle]
     statuses = {entry.region: entry.status for entry in report.regions}
     if len(statuses) != len(report.regions) or statuses.keys() != set(required):
         raise gemini.InvalidGeminiResponse("Expected exactly one assessment per required region")
@@ -241,18 +288,7 @@ def inspect_photo_view(category: str, expected_angle: str, image_bytes: bytes) -
     reason = _view_retake_reason(
         report, expected_angle, incomplete=bool(missing or partial), unclear=bool(unclear)
     )
-    if report.defects and reason:
-        raise gemini.InvalidGeminiResponse("Defects reported without sufficient evidence")
-
-    if reason is None and "POSSIBLE_BLUR" in image_quality.issues:
-        reason = "POSSIBLE_BLUR"
-
-    coverage = dict(missing_regions=missing, partial_regions=partial, unclear_regions=unclear)
-    if name == "request_view":
-        return request_view(report, reason, **coverage)
-    if name == "record_view_observations":
-        return record_view_observations(report, reason, **coverage)
-    raise gemini.InvalidGeminiResponse("Unexpected guided inspection function")
+    return reason, dict(missing_regions=missing, partial_regions=partial, unclear_regions=unclear)
 
 
 def inspect_defect_closeup(category: str, image_bytes: bytes) -> DefectCloseupResult:

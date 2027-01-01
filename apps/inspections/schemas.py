@@ -47,12 +47,15 @@ class RegionAssessment(_InspectionOutput):
     status: Literal["VISIBLE", "PARTIAL", "MISSING", "UNCLEAR"]
 
 
-class ShoeViewReport(_InspectionOutput):
-    """Only observations may come from Gemini."""
+class ShoeCoverageReport(_InspectionOutput):
+    """Only visibility, angle and region observations for a delivery photo."""
 
     item_visible: bool
     observed_angle: Literal[ShoeAngle, "unknown"]
     regions: list[RegionAssessment] = Field(min_length=2, max_length=4)
+
+
+class ShoeViewReport(ShoeCoverageReport):
     observation: str = Field(min_length=1, max_length=500)
     defects: list[DefectObservation] = Field(max_length=5)
 
@@ -298,6 +301,24 @@ class PostsellQuality(_RevisionRef):
         if self.quality is None:
             return "MISSING_POSTSELL"
         return "RETAKE_REQUIRED" if self.retake_reason else "READY_FOR_VISUAL_CHECK"
+
+
+class PostsellView(_InspectionOutput):
+    local: PostsellQuality
+    report: ShoeCoverageReport
+    function_name: Literal["record_view_observations", "request_view"]
+    retake_reason: RetakeReason | None
+
+    @model_validator(mode="after")
+    def validate_local_quality(self):
+        if self.local.status != "READY_FOR_VISUAL_CHECK":
+            raise ValueError("Visual coverage requires a usable delivery photo")
+        return self
+
+    @computed_field
+    @property
+    def status(self) -> Literal["RETAKE_REQUIRED", "READY_FOR_COMPARISON"]:
+        return "RETAKE_REQUIRED" if self.retake_reason else "READY_FOR_COMPARISON"
 
 
 class SummaryFailure(InspectionPhoto):

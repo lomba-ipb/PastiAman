@@ -437,6 +437,21 @@ return `EVIDENCE_UNAVAILABLE` for a later retry. Denied access raises
 `PermissionDenied`. Run `python manage.py test apps.inspections.test_postsell_quality`
 with generated shoes and mocked records and storage. No Gemini calls are made.
 
+### Postsell visual coverage
+
+Call `apps.inspections.agent.inspect_postsell_view(pairing, angle, load_image)`
+directly with the same authorized inputs. It includes the local check and reads
+at most one buyer original. Missing or locally rejected views return
+`PostsellQuality` without contacting Gemini. Storage and provider failures
+return `InspectionFailure`. Denied access still raises `PermissionDenied`.
+
+One stateless request asks only for shoe visibility, observed angle and region
+assessments. Django validates these against the requested angle. `PostsellView`
+preserves the local result, report and function name. Its status is
+`RETAKE_REQUIRED` or `READY_FOR_COMPARISON` for this angle only. Neither
+outcome assesses damage. Run `python manage.py test apps.inspections.test_postsell_visual`
+with generated photographs, mocked evidence, storage and Gemini function calls.
+
 ### Local inspection preview
 
 With `DEBUG=True`, open <http://127.0.0.1:8000/inspeksi/pratinjau/> and use

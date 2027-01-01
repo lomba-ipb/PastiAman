@@ -1,4 +1,4 @@
-"""Plan, execute and summarize presell inspections from authorized evidence."""
+"""Plan, execute and summarize inspections from authorized evidence."""
 
 import json
 from collections.abc import Callable, Iterable, Mapping
@@ -7,14 +7,15 @@ from time import perf_counter_ns
 
 from django.utils import timezone
 
-from apps.evidence.angles import REQUIRED_ANGLES, SHOE_REGIONS
+from apps.evidence.angles import REQUIRED_ANGLES, SHOE_REGIONS, ShoeAngle
 from integrations import gemini
 
 from . import tools
 from .schemas import (
     DefectCloseupResult, InspectionExecutionRecord, InspectionFailure, InspectionPhoto, InspectionResult,
-    InspectionStep, PendingRetry, PhotoRejection, PhotoRetake, PresellCheckpoint, PresellPlan, PresellProgress,
-    PresellSummary, StepExecutionResult, SummaryFailure, SummaryFinding, ViewSummary, VisualInspectionResult,
+    InspectionStep, PendingRetry, PhotoRejection, PhotoRetake, PostsellPairing, PostsellQuality, PostsellView,
+    PresellCheckpoint, PresellPlan, PresellProgress, PresellSummary, StepExecutionResult, SummaryFailure,
+    SummaryFinding, ViewSummary, VisualInspectionResult,
 )
 
 PriorResults = Mapping[str, InspectionResult | gemini.GeminiError]
@@ -128,6 +129,16 @@ def _provider_failure(error: gemini.GeminiError) -> InspectionFailure:
     if isinstance(error, gemini.InvalidGeminiResponse):
         return InspectionFailure(error_code="INVALID_PROVIDER_RESPONSE")
     return InspectionFailure(error_code="PROVIDER_ERROR")
+
+
+def inspect_postsell_view(
+    pairing: PostsellPairing, angle: ShoeAngle, load_image: Callable[[str], bytes],
+) -> PostsellQuality | PostsellView | InspectionFailure:
+    """Check one delivery view. The loader must recheck access before reading."""
+    try:
+        return tools.check_postsell_coverage(pairing, angle, load_image)
+    except gemini.GeminiError as error:
+        return _provider_failure(error)
 
 
 def _inspect_target(category: str, plan: PresellPlan, load_image: Callable[[str], bytes]):
