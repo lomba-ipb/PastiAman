@@ -1,10 +1,12 @@
 from django.contrib import messages
 from django.contrib.auth import login, logout
+from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from .forms import LoginForm, RegisterForm
+from .models import Profile
 
 
 def _login_redirect(request):
@@ -59,3 +61,29 @@ def logout_view(request):
         logout(request)
 
     return redirect("landing")
+
+
+def _profile_context(user, profile):
+    display_name = user.get_full_name().strip() or user.get_username()
+    month_names = (
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+    )
+    joined = user.date_joined
+    return {
+        "display_name": display_name,
+        "profile": profile,
+        "joined_label": f"{month_names[joined.month - 1]} {joined.year}",
+    }
+
+
+@login_required
+def profile_view(request):
+    profile = Profile.objects.filter(user=request.user).first()
+    if profile is None:
+        profile = Profile(user=request.user)
+    return render(
+        request,
+        "accounts/profile.html",
+        _profile_context(request.user, profile),
+    )

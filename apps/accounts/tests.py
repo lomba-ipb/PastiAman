@@ -5,7 +5,6 @@ from django.db import IntegrityError
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.contrib.messages import get_messages
-
 from .models import Profile
 
 User = get_user_model()
@@ -38,6 +37,44 @@ class ProfileModelTests(TestCase):
 
         with self.assertRaises(IntegrityError):
             Profile.objects.create(user=user)
+
+
+class ProfilePageTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="rani",
+            email="rani@example.com",
+            first_name="Rani Putri",
+            password="PastiAman123!",
+        )
+        self.profile_url = reverse("accounts:profile")
+
+    def test_profile_page_requires_login(self):
+        response = self.client.get(self.profile_url)
+
+        self.assertRedirects(
+            response,
+            f"{reverse('accounts:login')}?next={self.profile_url}",
+            fetch_redirect_response=False,
+        )
+
+    def test_profile_page_shows_account_and_contact_details(self):
+        self.client.force_login(self.user)
+        Profile.objects.create(
+            user=self.user,
+            domicile="Bogor, Jawa Barat",
+            whatsapp="+62 812 3456 7890",
+            instagram="@raniputri",
+        )
+
+        response = self.client.get(self.profile_url)
+
+        self.assertTemplateUsed(response, "accounts/profile.html")
+        self.assertContains(response, "Profil saya")
+        self.assertContains(response, "Rani Putri")
+        self.assertContains(response, "Bogor, Jawa Barat")
+        self.assertContains(response, "+62 812 3456 7890")
+        self.assertContains(response, "@raniputri")
 
 
 class LoginLogoutViewTests(TestCase):

@@ -65,6 +65,7 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    ./tailwindcss --input styles/landing.css --output static/css/landing-tailwind.css --minify
    ./tailwindcss --input styles/homepage.css --output static/css/homepage-tailwind.css --minify
    ./tailwindcss --input styles/auth.css --output static/css/auth-tailwind.css --minify
+   ./tailwindcss --input styles/profile.css --output static/css/profile-tailwind.css --minify
    ```
 
    Tambahkan `--watch` untuk membangun ulang stylesheet saat template atau CSS berubah.
@@ -95,4 +96,5 @@ including the login and registration stylesheet:
 
 ```bash
 ./tailwindcss --input styles/auth.css --output static/css/auth-tailwind.css --minify
+./tailwindcss --input styles/profile.css --output static/css/profile-tailwind.css --minify
 ```

@@ -25,3 +25,4 @@ htmlcov/
 Thumbs.db
 
 /static/css/auth-tailwind.css
+/static/css/profile-tailwind.css
