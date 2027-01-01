@@ -4,20 +4,26 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.deals.models import (
+    Approval,
     ConditionRevision,
     Deal,
     DealInvitation,
+    DealQuestion,
     DealRole,
     DealStatus,
 )
 from apps.deals.permissions import (
+    DealPermissionError,
     DealStateError,
     InvitationError,
     require_authenticated,
     require_participant,
+    require_role,
 )
 
 INVITABLE_STATUSES = {DealStatus.DRAFT, DealStatus.REVIEWING}
+EDITABLE_STATUSES = {DealStatus.DRAFT, DealStatus.REVIEWING, DealStatus.AGREED}
+CANCELLABLE_STATUSES = {DealStatus.DRAFT, DealStatus.REVIEWING, DealStatus.AGREED}
 
 
 @transaction.atomic
@@ -154,3 +160,217 @@ def accept_invitation(*, token, actor):
 
     deal.refresh_from_db()
     return deal
+
+@transaction.atomic
+def create_revision(
+    *,
+    deal,
+    actor,
+    item_name,
+    item_size="",
+    price=None,
+    description="",
+    known_defects="",
+    shipping_terms="",
+):
+    require_role(deal, actor, DealRole.SELLER)
+    locked_deal = Deal.objects.select_for_update().get(pk=deal.pk)
+
+    if locked_deal.status not in EDITABLE_STATUSES:
+        raise DealStateError("Detail barang tidak dapat diubah pada status ini.")
+
+    cleaned_name = (item_name or "").strip()
+    if not cleaned_name:
+        raise DealStateError("Nama barang wajib diisi.")
+    if price is not None and price < 0:
+        raise DealStateError("Harga barang tidak boleh negatif.")
+
+    latest = locked_deal.latest_revision
+    next_version = (latest.version + 1) if latest else 1
+    revision = ConditionRevision.objects.create(
+        deal=locked_deal,
+        version=next_version,
+        item_name=cleaned_name,
+        item_size=(item_size or "").strip(),
+        price=price,
+        description=(description or "").strip(),
+        known_defects=(known_defects or "").strip(),
+        shipping_terms=(shipping_terms or "").strip(),
+        created_by=actor,
+    )
+
+    if locked_deal.status == DealStatus.AGREED:
+        locked_deal.status = DealStatus.REVIEWING
+        locked_deal.save(update_fields=["status", "updated_at"])
+    return revision
+
+
+@transaction.atomic
+def ask_question(*, deal, revision, actor, question_text, photo_label=""):
+    require_participant(deal, actor)
+    locked_deal = Deal.objects.select_for_update().get(pk=deal.pk)
+
+    if locked_deal.status != DealStatus.REVIEWING:
+        raise DealStateError("Pertanyaan hanya bisa dikirim saat tahap peninjauan.")
+    if revision.deal_id != locked_deal.pk or revision != locked_deal.latest_revision:
+        raise DealStateError("Pertanyaan harus mengacu pada versi kondisi terbaru.")
+
+    cleaned = (question_text or "").strip()
+    if not cleaned:
+        raise DealStateError("Isi pertanyaan tidak boleh kosong.")
+
+    return DealQuestion.objects.create(
+        deal=locked_deal,
+        revision=revision,
+        asked_by=actor,
+        photo_label=(photo_label or "").strip(),
+        question_text=cleaned,
+    )
+
+
+@transaction.atomic
+def answer_question(*, question, actor, answer_text, new_revision_data=None):
+    locked_question = (
+        DealQuestion.objects.select_for_update()
+        .select_related("deal", "revision")
+        .get(pk=question.pk)
+    )
+    locked_deal = Deal.objects.select_for_update().get(pk=locked_question.deal_id)
+    require_participant(locked_deal, actor)
+
+    if locked_question.asked_by_id == actor.id:
+        raise DealPermissionError("Kamu tidak dapat menjawab pertanyaanmu sendiri.")
+    if locked_question.is_answered:
+        raise DealStateError("Pertanyaan ini sudah dijawab.")
+
+    cleaned = (answer_text or "").strip()
+    if not cleaned:
+        raise DealStateError("Isi jawaban tidak boleh kosong.")
+
+    resulting_revision = None
+    if new_revision_data is not None:
+        resulting_revision = create_revision(
+            deal=locked_deal,
+            actor=actor,
+            **new_revision_data,
+        )
+
+    locked_question.answer_text = cleaned
+    locked_question.answered_by = actor
+    locked_question.answered_at = timezone.now()
+    locked_question.resulting_revision = resulting_revision
+    locked_question.save(
+        update_fields=[
+            "answer_text",
+            "answered_by",
+            "answered_at",
+            "resulting_revision",
+        ]
+    )
+    return locked_question
+
+
+@transaction.atomic
+def approve_revision(*, deal, revision, actor, acknowledged_limitations=True):
+    actor_role = require_participant(deal, actor)
+    locked_deal = Deal.objects.select_for_update().get(pk=deal.pk)
+
+    if locked_deal.status not in INVITABLE_STATUSES:
+        raise DealStateError("Persetujuan tidak tersedia pada status transaksi ini.")
+    if revision.deal_id != locked_deal.pk or revision != locked_deal.latest_revision:
+        raise DealStateError("Versi ini sudah tergantikan oleh versi yang lebih baru.")
+    if locked_deal.questions.filter(
+        revision=revision, answered_at__isnull=True
+    ).exists():
+        raise DealStateError(
+            "Masih ada pertanyaan terbuka pada versi ini. Jawab terlebih dahulu."
+        )
+    if not acknowledged_limitations:
+        raise DealStateError(
+            "Centang pernyataan penerimaan kondisi dan batas pemeriksaan terlebih dahulu."
+        )
+
+    approval, _ = Approval.objects.get_or_create(
+        revision=revision,
+        role=actor_role,
+        defaults={
+            "user": actor,
+            "acknowledged_limitations": True,
+        },
+    )
+
+    if (
+        locked_deal.seller_id
+        and locked_deal.buyer_id
+        and revision.is_mutually_approved()
+    ):
+        locked_deal.status = DealStatus.AGREED
+        locked_deal.save(update_fields=["status", "updated_at"])
+    return approval
+
+
+@transaction.atomic
+def mark_shipped(*, deal, actor):
+    require_role(deal, actor, DealRole.SELLER)
+    locked_deal = Deal.objects.select_for_update().get(pk=deal.pk)
+    latest = locked_deal.latest_revision
+
+    if locked_deal.status != DealStatus.AGREED or not latest or not latest.is_mutually_approved():
+        raise DealStateError(
+            "Pengiriman hanya bisa dicatat setelah kedua pihak menyetujui versi yang sama."
+        )
+
+    now = timezone.now()
+    locked_deal.locked_revision = latest
+    locked_deal.shipped_at = now
+    locked_deal.status = DealStatus.SHIPPED
+    locked_deal.save(
+        update_fields=["locked_revision", "shipped_at", "status", "updated_at"]
+    )
+    DealInvitation.objects.filter(
+        deal=locked_deal, accepted_at__isnull=True, revoked_at__isnull=True
+    ).update(revoked_at=now)
+    return locked_deal
+
+
+@transaction.atomic
+def mark_delivered(*, deal, actor):
+    require_role(deal, actor, DealRole.BUYER)
+    locked_deal = Deal.objects.select_for_update().get(pk=deal.pk)
+    if locked_deal.status != DealStatus.SHIPPED:
+        raise DealStateError("Penerimaan hanya bisa dicatat saat paket dalam pengiriman.")
+
+    locked_deal.delivered_at = timezone.now()
+    locked_deal.status = DealStatus.DELIVERED
+    locked_deal.save(update_fields=["delivered_at", "status", "updated_at"])
+    return locked_deal
+
+
+@transaction.atomic
+def confirm_item_matches(*, deal, actor):
+    require_role(deal, actor, DealRole.BUYER)
+    locked_deal = Deal.objects.select_for_update().get(pk=deal.pk)
+    if locked_deal.status != DealStatus.DELIVERED:
+        raise DealStateError("Konfirmasi selesai hanya tersedia setelah paket diterima.")
+
+    locked_deal.completed_at = timezone.now()
+    locked_deal.status = DealStatus.COMPLETED
+    locked_deal.save(update_fields=["completed_at", "status", "updated_at"])
+    return locked_deal
+
+
+@transaction.atomic
+def cancel_deal(*, deal, actor):
+    require_participant(deal, actor)
+    locked_deal = Deal.objects.select_for_update().get(pk=deal.pk)
+    if locked_deal.status not in CANCELLABLE_STATUSES:
+        raise DealStateError("Transaksi tidak dapat dibatalkan setelah pengiriman tercatat.")
+
+    now = timezone.now()
+    locked_deal.cancelled_at = now
+    locked_deal.status = DealStatus.CANCELLED
+    locked_deal.save(update_fields=["cancelled_at", "status", "updated_at"])
+    DealInvitation.objects.filter(
+        deal=locked_deal, accepted_at__isnull=True, revoked_at__isnull=True
+    ).update(revoked_at=now)
+    return locked_deal
