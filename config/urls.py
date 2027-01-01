@@ -22,6 +22,6 @@ from apps.core.views import homepage, landing
 urlpatterns = [
     path('', landing, name='landing'),
     path('beranda/', homepage, name='homepage'),
-    path('inspeksi/', include('apps.inspections.urls')),
+    path("akun/", include("apps.accounts.urls")),
     path('admin/', admin.site.urls),
 ]
