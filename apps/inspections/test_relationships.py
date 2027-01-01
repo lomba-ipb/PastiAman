@@ -9,7 +9,7 @@ from django.db.models.deletion import ProtectedError
 
 from integrations.gemini import GeminiUnavailable
 
-from . import agent, persistence
+from . import agent, persistence, services
 from .schemas import InspectionPhoto, PresellProgress
 from .test_agent import SCRATCH, view
 from .test_persistence import InspectionDatabaseCase
@@ -68,10 +68,8 @@ class InspectionRelationshipTests(InspectionDatabaseCase):
 
         with patch("apps.inspections.tools.inspect_photo_view", side_effect=mock_result):
             after = agent.resume_presell_inspection(before, lambda key: self.storage[key].read_bytes(), now=now)
-        fields = persistence.step_fields(run.pk, before, after)
-        if fields is not None:
-            self.save_progress(run, after)
-            self.Step.objects.create(**fields)
+        services.save_presell_attempt(run, before, after)
+        run.refresh_from_db()
         return self.reload(run, self.scope(run.revision))
 
     def test_uuid_foreign_keys_restore_checkpoint_and_finding(self):
@@ -143,7 +141,6 @@ class InspectionRelationshipTests(InspectionDatabaseCase):
         self.assertEqual(pending.retry.retry_at, self.now + timedelta(seconds=90))
         updated_at = self.run.updated_at
         self.inspect(self.run, self.now + timedelta(seconds=89))
-        self.run.refresh_from_db()
         self.assertEqual(self.run.updated_at, updated_at)
         self.assertEqual(self.Step.objects.count(), 1)
         done = self.inspect(self.run, pending.retry.retry_at)

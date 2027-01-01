@@ -245,7 +245,7 @@ run columns. `step_fields(run_id, before, after)` maps one attempt or returns
 `None`. For Django `values()` rows, call `restore_run(row, run_id=..., deal_id=...,
 revision_id=..., photos=...)` with the authorized IDs and ordered photo tuple.
 Pass that run's progress to `restore_step(row, run_id=..., progress=...)`.
-The caller owns authorization and writes. Run
+The caller supplies the authorized scope. Run
 `python manage.py test apps.inspections.test_persistence` to exercise temporary
 tables in Django's test database. Production tables are still pending.
 
@@ -255,6 +255,21 @@ canonical string IDs to the checkpoint helpers. They compare UUID columns
 returned by Django against those strings. The test fixture derives the allowed
 photos from the revision and rejects cross-deal links. It uses both generated
 shoe photos, mocked inspection results and a simulated retry clock.
+
+### Saving a presell attempt
+
+After authorizing the run, restore its checkpoint as `before` and execute
+`resume_presell_inspection` outside the transaction. Pass the returned
+`after` to `apps.inspections.services.save_presell_attempt(run, before, after)`.
+Unchanged progress returns `None` without querying the database. For a new
+attempt the service validates the record, rereads the run and rejects stale
+progress. It saves the checkpoint and inserts one step through `run.steps`
+in the same transaction. Either write failing rolls back both changes.
+Use the returned step's `run` for the updated state or refresh the original
+instance. This transaction does not prevent concurrent calls to Gemini.
+
+Run `python manage.py test apps.inspections.test_services` for rollback and
+retry tests with mocked inspection results and isolated tables.
 
 ### Presell inspection summary
 

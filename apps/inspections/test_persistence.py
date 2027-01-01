@@ -8,7 +8,7 @@ from django.test.utils import isolate_apps
 
 from integrations.gemini import GeminiUnavailable
 
-from . import agent, persistence
+from . import agent, persistence, services
 from .models import InspectionRunBase, InspectionStepBase
 from .test_agent import ANGLES, SCRATCH, guided, view
 from .test_summary import checkpoint
@@ -33,7 +33,7 @@ class InspectionDatabaseCase(TransactionTestCase):
                 revision = models.ForeignKey(Revision, on_delete=models.PROTECT)
 
         class StepFixture(InspectionStepBase):
-            run = models.ForeignKey(RunFixture, on_delete=models.PROTECT)
+            run = models.ForeignKey(RunFixture, on_delete=models.PROTECT, related_name="steps")
             if Evidence is None:
                 evidence_id = models.TextField()
             else:
@@ -59,18 +59,14 @@ class InspectionDatabaseCase(TransactionTestCase):
             revision_id=expected.revision_id, photos=expected.photos,
         )
 
-    def save_progress(self, run, progress):
-        fields = persistence.run_fields(progress)
-        for name, value in fields.items():
-            setattr(run, name, value)
-        run.save(update_fields=[*fields, "updated_at"])
-
-    def attempt(self, run, before, result):
+    def advance(self, before, result):
         now = before.retry.retry_at if before.retry else self.now
         with patch("apps.inspections.tools.inspect_photo_view", side_effect=[result]):
-            after = agent.resume_presell_inspection(before, Mock(return_value=b"fixture"), now=now)
-        self.save_progress(run, after)
-        self.Step.objects.create(**persistence.step_fields(run.pk, before, after))
+            return agent.resume_presell_inspection(before, Mock(return_value=b"fixture"), now=now)
+
+    def attempt(self, run, before, result):
+        after = self.advance(before, result)
+        services.save_presell_attempt(run, before, after)
         return self.reload(run, after)
 
 
@@ -80,11 +76,9 @@ class PersistenceTests(InspectionDatabaseCase):
         run = self.Run.objects.create(**persistence.run_fields(progress))
         self.assertEqual((run.stage, run.status, run.schema_version), ("PRESELL", "PENDING", 1))
         self.assertEqual(self.reload(run, progress), progress)
-        results = [view(a, defects=[SCRATCH] if a == "right" else []) for a in ANGLES]
-        with patch("apps.inspections.tools.inspect_photo_view", side_effect=results):
-            for _ in ANGLES:
-                progress = agent.resume_presell_inspection(progress, Mock(return_value=b"fixture"), now=self.now)
-        self.save_progress(run, progress)
+        for angle in ANGLES:
+            progress = self.attempt(run, progress, view(angle, defects=[SCRATCH] if angle == "right" else []))
+        self.assertEqual(self.Step.objects.filter(run=run).count(), 6)
         restored = self.reload(run, progress)
         self.assertEqual(restored, progress)
         summary = agent.build_presell_summary(restored)

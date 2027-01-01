@@ -157,6 +157,7 @@ class SavedAccessTests(InspectionDatabaseCase):
             (view("sole", "POSSIBLE_BLUR"), "NEEDS_EVIDENCE"), (GeminiConfigurationError("private"), "FAILED"),
         ):
             self.Step.objects.all().delete()
+            self.Run.objects.filter(pk=self.run.pk).update(**persistence.run_fields(before))
             self.attempt(self.run, before, result)
             fragment = self.client.get(self.progress)
             self.assertContains(fragment, f'data-action="{state}"')
