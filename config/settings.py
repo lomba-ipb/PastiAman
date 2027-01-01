@@ -53,9 +53,10 @@ INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
+    # Core comes before staticfiles to extend its runserver command.
+    'apps.core',
     'django.contrib.staticfiles',
     # Local apps
-    'apps.core',
     'apps.accounts',
     'apps.deals',
     'apps.evidence',
