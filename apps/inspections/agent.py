@@ -5,7 +5,6 @@ from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
 from time import perf_counter_ns
 
-from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
 from apps.evidence.angles import REQUIRED_ANGLES, SHOE_REGIONS
@@ -132,16 +131,9 @@ def _provider_failure(error: gemini.GeminiError) -> InspectionFailure:
 
 
 def _inspect_target(category: str, plan: PresellPlan, load_image: Callable[[str], bytes]):
-    try:
-        data = load_image(plan.target_evidence_id)
-    except (PermissionDenied, PermissionError):
-        raise PermissionDenied from None
-    except (FileNotFoundError, KeyError):
-        data = None
-    except OSError:
-        return "load_image", InspectionFailure(error_code="EVIDENCE_UNAVAILABLE")
-    if not isinstance(data, bytes):
-        return "load_image", InspectionFailure(error_code="EVIDENCE_MISSING")
+    data = tools.load_evidence_image(plan.target_evidence_id, load_image)
+    if isinstance(data, InspectionFailure):
+        return "load_image", data
 
     try:
         if plan.next_action == "INSPECT_VIEW":

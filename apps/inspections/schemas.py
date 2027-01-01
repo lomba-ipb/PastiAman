@@ -271,6 +271,35 @@ class PostsellPairing(_RevisionRef):
         return tuple(pair.angle for pair in self.pairs if pair.postsell_id is None)
 
 
+class PostsellQuality(_RevisionRef):
+    """Local delivery quality only. Visual coverage is still pending."""
+
+    pair: PhotoPair
+    quality: ImageQualityResult | None
+
+    @model_validator(mode="after")
+    def validate_measurement(self):
+        if (self.pair.postsell_id is None) != (self.quality is None):
+            raise ValueError("Quality results require a delivery photo")
+        return self
+
+    @computed_field
+    @property
+    def retake_reason(self) -> LocalRejectionReason | Literal["POSSIBLE_BLUR"] | None:
+        if self.quality is None:
+            return None
+        if not self.quality.is_usable:
+            return self.quality.issues[0]
+        return "POSSIBLE_BLUR" if "POSSIBLE_BLUR" in self.quality.issues else None
+
+    @computed_field
+    @property
+    def status(self) -> Literal["MISSING_POSTSELL", "RETAKE_REQUIRED", "READY_FOR_VISUAL_CHECK"]:
+        if self.quality is None:
+            return "MISSING_POSTSELL"
+        return "RETAKE_REQUIRED" if self.retake_reason else "READY_FOR_VISUAL_CHECK"
+
+
 class SummaryFailure(InspectionPhoto):
     error_code: FailureCode
 

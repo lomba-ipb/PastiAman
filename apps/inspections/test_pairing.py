@@ -4,7 +4,7 @@ from . import schemas, tools
 from .test_agent import ANGLES, SCRATCH, guided
 
 
-class PostsellPairingTests(SimpleTestCase):
+class PostsellPairingCase(SimpleTestCase):
     def setUp(self):
         self.deal = schemas.ComparisonDeal(
             deal_id="deal", locked_revision_id="r2", buyer_id="buyer", seller_id="seller",
@@ -34,6 +34,8 @@ class PostsellPairingTests(SimpleTestCase):
                       presell=self.before, postsell=self.after)
         return tools.pair_postsell_photos(**(inputs | overrides))
 
+
+class PostsellPairingTests(PostsellPairingCase):
     def test_pairs_follow_capture_order_and_preserve_approved_defects(self):
         original = self.revision.model_dump()
         result = self.pair(presell=reversed(self.before), postsell=self.after[3:] + self.after[:3])

@@ -422,6 +422,21 @@ Buyer uploads are paired by angle in capture order. Close-ups stay separate.
 view still needed. No images are read or damage assessed. Run
 `python manage.py test apps.inspections.test_pairing` with mocked records.
 
+### Local postsell photo quality
+
+Call `apps.inspections.tools.check_postsell_quality(pairing, angle, load_image)`
+with the authorized pairing above. The loader must recheck actor, deal, locked
+revision and delivery evidence access before returning the original bytes.
+`MISSING_POSTSELL` skips storage. Otherwise the tool reads one buyer photo.
+Invalid, oversized, low-resolution or possibly blurry images require a retake
+(`RETAKE_REQUIRED`). Exposure warnings remain advisory in `quality.issues`.
+`READY_FOR_VISUAL_CHECK` leaves framing, angle and damage assessment pending.
+
+A missing stored object returns `EVIDENCE_MISSING`. Temporary storage errors
+return `EVIDENCE_UNAVAILABLE` for a later retry. Denied access raises
+`PermissionDenied`. Run `python manage.py test apps.inspections.test_postsell_quality`
+with generated shoes and mocked records and storage. No Gemini calls are made.
+
 ### Local inspection preview
 
 With `DEBUG=True`, open <http://127.0.0.1:8000/inspeksi/pratinjau/> and use

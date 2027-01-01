@@ -1,16 +1,17 @@
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
+from django.core.exceptions import PermissionDenied
 from PIL import Image
 from pydantic import BaseModel, ValidationError
 
-from apps.evidence.angles import REQUIRED_ANGLES, SHOE_REGIONS
+from apps.evidence.angles import REQUIRED_ANGLES, SHOE_REGIONS, ShoeAngle
 from integrations import gemini
 
 from . import prompts, quality
 from .schemas import (
     ComparisonDeal, ComparisonEvidence, ComparisonRevision, CoverageResult, DefectCloseupReport,
-    DefectCloseupResult, ImageQualityResult, InspectionPhoto, PhotoPair, PostsellPairing,
-    RetakeReason, RevisionApproval, ShoeViewReport, VisualInspectionResult,
+    DefectCloseupResult, ImageQualityResult, InspectionFailure, InspectionPhoto, PhotoPair,
+    PostsellPairing, PostsellQuality, RetakeReason, RevisionApproval, ShoeViewReport, VisualInspectionResult,
 )
 
 
@@ -93,6 +94,45 @@ def pair_postsell_photos(
             PhotoPair(angle=angle, presell_id=before[angle], postsell_id=after.get(angle))
             for angle in REQUIRED_ANGLES[revision.category]
         ),
+    )
+
+
+def load_evidence_image(evidence_id: str, load_image: Callable[[str], bytes]) -> bytes | InspectionFailure:
+    """Read once through the caller's access check and sanitize storage failures."""
+    try:
+        data = load_image(evidence_id)
+    except (PermissionDenied, PermissionError):
+        raise PermissionDenied from None
+    except (FileNotFoundError, KeyError):
+        data = None
+    except OSError:
+        return InspectionFailure(error_code="EVIDENCE_UNAVAILABLE")
+    if not isinstance(data, bytes):
+        return InspectionFailure(error_code="EVIDENCE_MISSING")
+    return data
+
+
+def check_postsell_quality(
+    pairing: PostsellPairing, angle: ShoeAngle, load_image: Callable[[str], bytes],
+) -> PostsellQuality | InspectionFailure:
+    """Check one guided buyer photo from an authorized pair_postsell_photos result."""
+    pairs = {pair.angle: pair for pair in pairing.pairs}
+    if angle not in pairs or len(pairs) != len(pairing.pairs):
+        raise ValueError("Expected one pair for the requested angle")
+    pair = pairs[angle]
+    measured = None
+    if pair.postsell_id is not None:
+        ids = [*pairing.presell_closeup_ids, *pairing.postsell_closeup_ids]
+        ids.extend(p.presell_id for p in pairing.pairs)
+        ids.extend(p.postsell_id for p in pairing.pairs if p.postsell_id is not None)
+        if len(ids) != len(set(ids)):
+            raise ValueError("Ambiguous evidence reference")
+        data = load_evidence_image(pair.postsell_id, load_image)
+        if isinstance(data, InspectionFailure):
+            return data
+        measured = check_image_quality(data)
+    return PostsellQuality(
+        deal_id=pairing.deal_id, revision_id=pairing.revision_id, pair=pair, quality=measured,
     )
 
 
