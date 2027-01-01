@@ -4,7 +4,7 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
 
 ## Prasyarat
 
-- Python 3
+- Python 3.12+
 
 ## Cara Menjalankan
 
@@ -53,7 +53,11 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    untuk sistem operasi dan arsitektur kamu. Simpan di direktori proyek dengan
    nama `tailwindcss.exe` di Windows atau `tailwindcss` di macOS/Linux. Di
    macOS/Linux, jalankan `chmod +x ./tailwindcss` setelah mengunduhnya.
+<<<<<<< HEAD
    Buat stylesheet landing page, beranda, dan halaman akun dengan perintah berikut:
+=======
+   Buat stylesheet landing page, beranda, dan inspeksi dengan perintah berikut:
+>>>>>>> d583fae038f06684c8c0db022c979f9d9729102c
 
    ```bash
    ./tailwindcss --input styles/landing.css --output static/css/landing-tailwind.css --minify
@@ -79,10 +83,254 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    Klik **Masuk** untuk membuka `/akun/masuk/`. Jika belum punya akun,
    daftar di `/akun/daftar/`. Setelah masuk atau mendaftar, kamu akan
    diarahkan ke `/beranda/`.
+<<<<<<< HEAD
+=======
+
+## Photo quality checks
+
+Install the pinned requirements above to include Pillow. Run
+`python manage.py test apps.inspections.test_quality` to test with synthetic
+patterns and the intact and damaged AI-generated shoes in `apps/inspections/testdata/`. The blur
+test applies a Gaussian blur in memory. No credentials are required.
+
+`check_image_quality(image_bytes)` accepts still JPEG and PNG files up to 10 MiB
+and 20 megapixels. Unreadable, unsupported or oversized images and photos with a
+short side below 480 px require replacement. Exposure and low edge detail flag
+otherwise usable photos for review. The thresholds are provisional. Low-texture
+surfaces can also have low edge detail.
+
+## Gemini shoe view and defect checks
+
+Run `python manage.py test apps.inspections`
+after installing the requirements. Tests use generated photos and a mock HTTP
+transport, with no API key. The tests crop the intact shoe in memory to compare
+an off-center but complete view with a view missing the toe. Pillow measures
+image quality. Tests supply mock region and defect observations, so they verify
+Django's decisions without measuring model accuracy.
+
+The internal `inspect_photo_view` function sends one authorized JPEG or PNG to
+Gemini per attempt. Set `GEMINI_API_KEY` on the server for live use. The default
+`GEMINI_MODEL` is `gemini-3.5-flash-lite` and `GEMINI_TIMEOUT_SECONDS` defaults to
+20 (allowed range 1–30). Provider errors are separate from retake recommendations.
+
+Each inspection uses one stateless Gemini Interactions request with native
+function calling. Guided photos allow `record_view_observations` or
+`request_view`. Close-ups allow `record_closeup_observations` or `request_view`.
+Django selects the authorized photo, validates the arguments against the
+corresponding observation schema and computes coverage and retake reasons.
+A replacement proposal needs a supported reason and an empty defect list.
+Local blur checks can still require a retake after an observation call.
+
+Only a single allowed call can run. Missing, mixed, multiple or invalid calls
+follow the invalid-response retry policy without a second request in the same
+attempt. Activity records store the executed `function_name` alongside the
+inspection tool. Local rejections and provider failures leave it empty.
+Run `python manage.py test apps.inspections.test_functions` to exercise the SDK
+with mocked native calls, storage and a simulated clock.
+
+For single-shoe side views, `left` and `right` describe where the toe points in
+the photo. Gemini reports the observed angle and one status for each region
+required by the requested angle. Django accepts a matching view only when the
+shoe is visible and every required region is `VISIBLE`. A region marked `MISSING`
+requires a retake. An omitted, duplicated or unexpected region is a provider
+error. Use `retake_reason`, `missing_regions`, `partial_regions` and
+`unclear_regions` to explain what needs to be photographed again.
+
+For cropped photos, missing or partial regions take priority over an unknown
+angle or a left/right disagreement. Django returns `INCOMPLETE_VIEW` and keeps
+the observed angle. A different view (e.g. front instead of sole) or a complete
+side view facing the wrong way still returns `WRONG_ANGLE`.
+
+If the view otherwise passes, a Pillow sharpness score below 8 triggers
+`POSSIBLE_BLUR`. Django preserves the region assessments and withholds defect
+findings. Exposure warnings alone remain advisory. Malformed or contradictory
+Gemini responses still raise provider errors even when the photo is blurry.
+
+Each presell response includes up to five visible defect observations for human
+review. Check `evidence_sufficient` first. An insufficient view requires a retake
+and must have an empty `defects` list. On a sufficient view, an empty list means
+no defect was reported in that photo. It says nothing about unseen areas.
+
+### Optional defect close-ups
+
+Call `inspect_defect_closeup("shoes", image_bytes)` from `apps.inspections.tools`
+for an authorized presell detail photo. A crop can show a tear or a detached
+sole without showing the whole shoe. Close-ups never count toward the six
+required views. A failed guided view does not trigger a second request.
+
+Check `detail_sufficient` before reviewing `defects`. A clear detail can have
+zero to five findings. A retake returns no findings and a `retake_reason` of
+`ITEM_NOT_VISIBLE`, `UNCLEAR_VIEW` or `POSSIBLE_BLUR`. The same local image
+limits, blur threshold and provider error handling apply to both modes.
+Run `python manage.py test apps.inspections.test_closeup` for the offline tests.
+
+### Presell inspection planning
+
+Call `apps.inspections.agent.plan_presell_inspection(category, photos, results)`
+with the active `InspectionPhoto` records for one authorized revision. Use a
+unique evidence ID per photo, one `GUIDED` photo per available angle and
+`CLOSEUP` photos without angles. Key the completed tool results by evidence ID.
+Only pass server-side results from this revision.
+
+The planner selects one action without reading images, calling Gemini or
+saving progress. It checks guided views in capture order, then close-ups in
+submission order. Missing views and guided retakes block review. Optional
+close-up retakes remain visible without blocking review. A `GeminiError` in
+the results pauses planning with `FAILED` and no action. Run
+`python manage.py test apps.inspections.test_agent` for offline examples.
+
+### Execute one presell step
+
+Call `apps.inspections.agent.execute_presell_step(category, photos, results, load_image)`
+with the same planner inputs. The caller must scope photos and results to one
+authorized revision. Its `load_image(evidence_id)` must check access for the
+current actor and return original bytes. Raise `PermissionDenied` for denied
+access and `OSError` or `KeyError` for unavailable evidence.
+
+Each call loads at most one photo and makes at most one Gemini request.
+Keep the returned `results` for the next call and collect each non-null `step`
+for activity history. The updated `plan` pauses on failure, missing evidence
+or readiness for review. Calling again while paused returns `step=None`.
+Progress is in memory. Run `python manage.py test apps.inspections.test_execution`
+with mock storage and Gemini HTTP responses to exercise the sequence offline.
+
+### Resume a presell inspection
+
+Start with `PresellProgress(deal_id=..., revision_id=..., photos=tuple(photos))`
+from `apps.inspections.schemas`. In `apps.inspections.agent`, call
+`progress = resume_presell_inspection(progress, load_image)` once per attempt.
+Read `plan_presell_progress(progress)` for the current status and coverage.
+Keep checkpoints server-side. The caller owns persistence, access checks
+and scheduling.
+
+For `RETRY_PENDING`, resume at or after `progress.retry.retry_at`. Early calls
+do no work. Temporary Gemini failures and storage outages allow three total
+attempts per photo, with 5 and 20 second waits or a longer HTTP Retry-After.
+Invalid model output allows two attempts. Report missing objects with
+`FileNotFoundError` or `KeyError`, temporary outages with other `OSError`s and
+denied access with `PermissionDenied`. Missing objects and configuration errors stop.
+
+For an authorized successor revision, call `update_presell_evidence(progress,
+photos, deal_id=..., previous_revision_id=..., revision_id=...)` with the full
+active set. Keep IDs only for unchanged originals. Retain the old checkpoint
+for prior findings. The new checkpoint keeps step history and drops superseded
+assessments. Run `python manage.py test apps.inspections.test_progress` offline.
+
+### Checkpoints and execution history
+
+Use the version 1 helpers in `apps.inspections.agent` with trusted server data.
+After authorizing the deal, revision and photos, run one attempt at a time.
+
+```python
+before = restore_checkpoint(saved_data)
+after = resume_presell_inspection(before, load_image)
+record = build_execution_record(before, after)
+checkpoint = serialize_checkpoint(after)
+```
+
+Use `serialize_checkpoint(initial_progress)` for the first JSON object. Keep
+each non-null `record.model_dump(mode="json")` alongside the updated checkpoint.
+An early retry or another unchanged call returns no record. Capture the record
+before the next attempt or revision change. Sequence numbers follow the retained
+step history across revisions. These helpers perform no database writes.
+Run `python manage.py test apps.inspections.test_checkpoint` offline.
+
+### Presell database fields
+
+In `apps.inspections.persistence`, `run_fields(progress)` maps a checkpoint to
+run columns. `step_fields(run_id, before, after)` maps one attempt or returns
+`None`. For Django `values()` rows, call `restore_run(row, run_id=..., deal_id=...,
+revision_id=..., photos=...)` with the authorized IDs and ordered photo tuple.
+Pass that run's progress to `restore_step(row, run_id=..., progress=...)`.
+The caller owns authorization and writes. Run
+`python manage.py test apps.inspections.test_persistence` to exercise temporary
+tables in Django's test database. Production tables are still pending.
+
+Run `python manage.py test apps.inspections.test_relationships` to exercise
+temporary UUID foreign keys for deals, revisions and original photos. Pass
+canonical string IDs to the checkpoint helpers. They compare UUID columns
+returned by Django against those strings. The test fixture derives the allowed
+photos from the revision and rejects cross-deal links. It uses both generated
+shoe photos, mocked inspection results and a simulated retry clock.
+
+### Presell inspection summary
+
+Call `apps.inspections.agent.build_presell_summary(progress)` with a trusted
+checkpoint for one authorized revision. Use `summary.model_dump_json()` to
+serialize it. The builder reads active results without fetching photos,
+calling Gemini or changing progress. Guided views follow capture order.
+Optional close-ups appear separately. Pending retries appear in `retry` and
+terminal errors in `failures`.
+
+Each finding links one observation to its photo. Several photos may show
+the same defect. An empty list makes no claim about unseen areas.
+`ready_for_review` leaves approval to the participants.
+Run `python manage.py test apps.inspections.test_summary` for offline examples.
+
+### Aktivitas Agen
+
+Call `apps.inspections.presentation.build_activity_timeline(progress, records)`
+with a validated checkpoint and execution records for one authorized revision.
+Entries follow execution sequence and only describe supplied attempts. Coverage
+includes unchanged photos carried over from earlier revisions. Missing views
+appear in the next action without creating activity. Retry times remain
+timezone-aware. The Indonesian descriptions use fixed labels and omit raw
+provider text. Evidence IDs and tool metadata stay internal to the entry
+objects and are excluded from serialized output. Run
+`python manage.py test apps.inspections.test_presentation` offline.
+
+### Saved presell results
+
+After authorizing the participant and revision, pass the run and step
+`values()` rows to `apps.inspections.presentation.persisted_context` with
+the expected `run_id`, `deal_id`, `revision_id`, ordered `photos` tuple and
+`product_name`. Optional `photo_urls` maps evidence IDs to authorized display
+URLs. The first available guided photo becomes the cover. Render the returned
+context with `inspections/index.html`. Invalid rows raise `ValueError`.
+
+The saved page, HTMX progress and cover photo routes are registered only in tests.
+Each calls `authorize(user, run_id)` on every authenticated request. It must
+check membership, role and revision visibility and return `PresellAccess`
+or `None`. Only then may `load_rows(access)` read that run and its steps.
+Active pages refresh every three seconds without advancing the inspection.
+Denied access clears the results on the next refresh. Terminal pages stop polling.
+
+Only `GET /inspeksi/<uuid:run_id>/foto/` requests a signed link. It validates
+the saved rows and the server-selected guided `PresellAccess.cover_id` before
+calling the mock signer. The redirect requires a matching run and photo,
+the configured HTTPS storage host and at most 60 seconds of validity.
+Revocation blocks new links. Issued links last until expiry, and downloaded
+images may remain visible. **Muat ulang foto** retries a failed download
+without restarting the inspection. Tests use a simulated clock and both
+generated shoe photos, with no live storage requests.
+
+Run `python manage.py test apps.inspections.test_results apps.inspections.test_access`
+with Django test users, mocked permissions and temporary inspection tables.
+
+### Local inspection preview
+
+With `DEBUG=True`, open <http://127.0.0.1:8000/inspeksi/pratinjau/> and use
+**Data simulasi** to switch scenarios. The preview and its two generated
+right-side photos are loopback-only. Angle drawings illustrate mock coverage.
+**Aktivitas Agen** shows mock attempts on a fixed clock in WIB. Compare
+`?scenario=retry` with `?scenario=recovered` to see the same failed attempt
+followed by recovery at the retry deadline. Use `?scenario=uncertain` for a
+finding that needs confirmation. Guidance is read-only and no live tools run.
+
+After installing the pinned dependencies and rebuilding the inspection CSS,
+choose **Mulai simulasi** on `ready`, `damage`, `retake`, `uncertain`, `recovered`
+or `failed`. The preview loads HTMX locally from `django-htmx`. Each read-only
+request replays the selected fixture up to one step. Updates run three seconds
+apart, with a five-second retry gap in `recovered`. **Coba lagi** repeats a
+failed request and **Ulangi simulasi** restarts playback from zero.
+
+Run `python manage.py test apps.inspections.test_preview` to check access and rendering.
+>>>>>>> d583fae038f06684c8c0db022c979f9d9729102c
 
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
+<<<<<<< HEAD
 to generate all three stylesheets before Vercel runs Django's `collectstatic`.
 For other hosts, run all three Tailwind commands in step 4 before `collectstatic`,
 including the login and registration stylesheet:
@@ -90,3 +338,7 @@ including the login and registration stylesheet:
 ```bash
 ./tailwindcss --input styles/auth.css --output static/css/auth-tailwind.css --minify
 ```
+=======
+to generate all stylesheets before Vercel runs Django's `collectstatic`.
+For other hosts, run both Tailwind commands in step 4 before `collectstatic`.
+>>>>>>> d583fae038f06684c8c0db022c979f9d9729102c

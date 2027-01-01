@@ -1,0 +1,70 @@
+@import "tailwindcss" source(none);
+@import "./theme.css";
+@source "../apps/inspections/templates/inspections/*.html";
+
+@layer base {
+    body { @apply bg-[#f5f8fd]; }
+    button { @apply cursor-pointer; }
+    svg[viewBox="0 0 24 24"] {
+        @apply size-5 shrink-0 fill-none stroke-current;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+    progress { @apply mt-3 mb-5 block h-2 w-full appearance-none overflow-hidden rounded-full bg-panel text-brand; }
+    progress::-webkit-progress-bar { @apply bg-panel; }
+    progress::-webkit-progress-value { @apply rounded-full bg-brand; }
+    progress::-moz-progress-bar { @apply rounded-full bg-brand; }
+}
+
+@layer components {
+    .wrap { @apply mx-auto w-[min(1080px,92%)]; }
+    .closeup { @apply size-full scale-[3.6] object-cover object-[70%_center] origin-[72%_68%]; }
+    #scenarios { top: 68px; left: auto; right: max(4%, (100% - 1080px) / 2); max-height: calc(100dvh - 80px); }
+    .panel { @apply rounded-[22px] border border-[#dee6f1] bg-white shadow-[0_4px_16px_#101f3805]; }
+    .tile {
+        @apply flex flex-col items-center justify-center rounded-2xl bg-slate-50 px-1 py-3 text-center text-sm
+            phone:py-4 phone:text-base max-[380px]:text-[13px];
+        svg { @apply text-[#234878] max-phone:w-18; }
+        &[data-state=RETAKE_REQUIRED] { @apply bg-amber-50 ring-1 ring-amber-200; }
+        &[data-state=FINDING] { @apply bg-blue-50 ring-1 ring-blue-200; }
+        &[data-state=FAILED] { @apply bg-red-50; }
+    }
+    .badge {
+        @apply inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-copy;
+        &::before { content: ""; @apply size-1.5 shrink-0 rounded-full bg-current; }
+    }
+    [data-state=SUFFICIENT] .badge, [data-state=READY_FOR_REVIEW] { @apply bg-emerald-50 text-emerald-800; }
+    [data-state=FINDING] .badge, [data-state=IN_PROGRESS] { @apply bg-blue-50 text-brand; }
+    [data-state=RETAKE_REQUIRED] .badge, [data-state=NEEDS_EVIDENCE], [data-state=RETRY_PENDING] { @apply bg-amber-50 text-amber-800; }
+    [data-state=FAILED], [data-state=FAILED] .badge { @apply bg-red-50 text-red-700; }
+    .tile .badge { @apply bg-transparent p-0 text-xs phone:text-sm; }
+
+    .guidance {
+        @apply border-blue-200 bg-blue-50 text-brand;
+        &[data-action=NEEDS_EVIDENCE], &[data-action=RETRY_PENDING] {
+            @apply border-amber-200 bg-amber-50 text-amber-900;
+        }
+        &[data-action=FAILED] { @apply border-red-200 bg-red-50 text-red-800; }
+        &[data-action=READY_FOR_REVIEW] { @apply border-emerald-200 bg-emerald-50 text-emerald-800; }
+    }
+    .activity summary::-webkit-details-marker { display: none; }
+    .event {
+        @apply relative grid grid-cols-[1fr_auto] items-baseline gap-x-2 pl-11 text-emerald-800
+            phone:grid-cols-[auto_1fr_auto] phone:pl-12;
+        &:not(:last-child) {
+            @apply pb-6;
+            &::before {
+                content: "";
+                @apply absolute top-9 bottom-1 left-4 w-px bg-panel;
+            }
+        }
+        .marker { @apply absolute top-0 left-0 grid size-8 place-items-center rounded-full bg-emerald-50; }
+        &[data-kind=finding] { @apply text-brand; .marker { @apply bg-blue-50; } }
+        &[data-kind=uncertain], &[data-kind=retake], &[data-kind=retry] {
+            @apply text-amber-800;
+            .marker { @apply bg-amber-100; }
+        }
+        &[data-kind=failure] { @apply text-red-700; .marker { @apply bg-red-50; } }
+    }
+}
