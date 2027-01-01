@@ -1,0 +1,20 @@
+<div id="playback" class="mx-4 mb-4 rounded-xl text-sm font-semibold outline-brand outline-offset-2 tablet:mx-6 tablet:mb-6"
+     tabindex="-1" aria-live="polite" hx-target="#playback" hx-select="#controls"
+     hx-select-oob="#status,#totals,#guidance,#views,#event-count,#events"
+     hx-request='{"timeout":10000}'>
+    <div id="controls">
+        {% if delay %}
+        <p id="running" class="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-50 text-brand">
+            <span class="size-2 rounded-full bg-brand motion-safe:animate-pulse"></span>
+            {% if timeline.retry_at %}Jeda percobaan ulang · {{ delay }} detik{% else %}Memeriksa foto {{ current_photo }}…{% endif %}
+            <span class="sr-only">{{ step }} aktivitas</span>
+        </p>
+        {% endif %}
+        <p role="alert" hidden class="mb-2 text-red-700">Pembaruan gagal.</p>
+        <button class="w-full rounded-xl bg-brand px-4 py-3 text-white hover:bg-blue-700"
+                hx-get="{% url 'inspections:progress' %}?scenario={{ scenario }}&amp;step={{ next_step }}"
+                hx-sync="this:drop" {% if delay %}hidden hx-trigger="load delay:{{ delay }}s, click"{% endif %}>
+            {% if delay %}Coba lagi{% elif step %}Ulangi simulasi{% else %}Mulai simulasi{% endif %}
+        </button>
+    </div>
+</div>

@@ -1,0 +1,45 @@
+{% load tz %}
+<details open class="activity panel group">
+    <summary class="flex cursor-pointer items-center gap-3 p-4 tablet:p-6">
+        <h2 class="text-xl font-bold tracking-tight tablet:text-2xl">Aktivitas Agen</h2>
+        <span id="event-count" class="rounded-full bg-blue-50 px-2.5 py-0.5 text-sm font-bold text-brand">
+            {{ timeline.entries|length }}<span class="sr-only"> aktivitas pemeriksaan</span>
+        </span>
+        <svg class="ml-auto text-copy group-open:rotate-180" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <div id="events">
+    {% if timeline.entries %}
+    {% timezone "Asia/Jakarta" %}
+    <ol class="px-4 pb-5 tablet:px-6 tablet:pb-6">
+        {% for entry in timeline.entries %}
+        <li class="event" data-kind="{{ entry.kind }}">
+            <span class="marker">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    {% if entry.kind == "success" %}
+                    <circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>
+                    {% elif entry.kind == "finding" %}
+                    <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M10 7v3m0 3v.1"/>
+                    {% elif entry.kind == "uncertain" %}
+                    <circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2l-2 2v.5m0 3v.1"/>
+                    {% elif entry.kind == "retake" %}
+                    <path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>
+                    {% elif entry.kind == "retry" %}
+                    <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/>
+                    {% else %}
+                    <circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4v.1"/>
+                    {% endif %}
+                </svg>
+            </span>
+            <h3 class="font-bold text-ink max-phone:col-span-full">{{ entry.title }}</h3>
+            <span class="w-fit text-[13px] font-semibold">{{ entry.status }}</span>
+            <time class="text-xs tabular-nums text-copy" datetime="{{ entry.started_at|date:'c' }}">{{ entry.started_at|time:"H.i.s" }} WIB</time>
+            <p class="col-span-full mt-1 text-sm leading-relaxed text-copy">{{ entry.description }}</p>
+        </li>
+        {% endfor %}
+    </ol>
+    {% endtimezone %}
+    {% else %}
+    <p class="px-4 pb-5 text-sm text-copy tablet:px-6">Belum ada aktivitas pemeriksaan.</p>
+    {% endif %}
+    </div>
+</details>

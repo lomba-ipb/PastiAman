@@ -1,0 +1,281 @@
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, computed_field, model_validator
+
+from apps.evidence.angles import ShoeAngle, ShoeRegion
+
+
+@dataclass(frozen=True)
+class CoverageResult:
+    is_complete: bool
+    required_count: int
+    covered_count: int
+    missing_angles: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ImageQualityResult:
+    is_usable: bool
+    needs_review: bool
+    width: int | None
+    height: int | None
+    brightness: float | None
+    sharpness: float | None
+    issues: tuple[str, ...]
+
+    @classmethod
+    def rejected(cls, issue: str) -> "ImageQualityResult":
+        return cls(False, False, None, None, None, None, (issue,))
+
+
+class _InspectionOutput(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True, frozen=True)
+
+
+class DefectObservation(_InspectionOutput):
+    """A visible indication in one presell photo, pending human review."""
+
+    type: Literal["SCRATCH", "SCUFF", "STAIN", "TEAR", "SOLE_WEAR", "SEPARATION", "OTHER"]
+    location: str = Field(min_length=1, max_length=100)
+    description: str = Field(min_length=1, max_length=300)
+    visibility: Literal["CLEAR", "UNCERTAIN"]
+
+
+class RegionAssessment(_InspectionOutput):
+    region: ShoeRegion
+    status: Literal["VISIBLE", "PARTIAL", "MISSING", "UNCLEAR"]
+
+
+class ShoeViewReport(_InspectionOutput):
+    """Only observations may come from Gemini."""
+
+    item_visible: bool
+    observed_angle: Literal[ShoeAngle, "unknown"]
+    regions: list[RegionAssessment] = Field(min_length=2, max_length=4)
+    observation: str = Field(min_length=1, max_length=500)
+    defects: list[DefectObservation] = Field(max_length=5)
+
+
+RetakeReason = Literal[
+    "ITEM_NOT_VISIBLE", "UNKNOWN_ANGLE", "WRONG_ANGLE", "INCOMPLETE_VIEW", "UNCLEAR_VIEW",
+    "POSSIBLE_BLUR",
+]
+
+InspectionFunction = Literal["record_view_observations", "record_closeup_observations", "request_view"]
+
+
+class VisualInspectionResult(ShoeViewReport):
+    """Django's assessment of the requested view."""
+
+    evidence_sufficient: bool
+    function_name: Literal["record_view_observations", "request_view"] | None = None
+    retake_reason: RetakeReason | None
+    missing_regions: list[ShoeRegion]
+    partial_regions: list[ShoeRegion]
+    unclear_regions: list[ShoeRegion]
+
+
+class DefectCloseupReport(_InspectionOutput):
+    item_visible: bool
+    detail_clear: bool
+    observation: str = Field(min_length=1, max_length=500)
+    defects: list[DefectObservation] = Field(max_length=5)
+
+
+class DefectCloseupResult(DefectCloseupReport):
+    """Sufficiency applies only to the photographed detail."""
+
+    detail_sufficient: bool
+    function_name: Literal["record_closeup_observations", "request_view"] | None = None
+    retake_reason: Literal["ITEM_NOT_VISIBLE", "UNCLEAR_VIEW", "POSSIBLE_BLUR"] | None
+
+
+class InspectionPhoto(BaseModel, strict=True, frozen=True, extra="forbid", str_strip_whitespace=True):
+    evidence_id: str = Field(min_length=1)
+    kind: Literal["GUIDED", "CLOSEUP"]
+    angle: ShoeAngle | None = None
+
+    @model_validator(mode="after")
+    def validate_angle(self):
+        if (self.kind == "GUIDED") != (self.angle is not None):
+            raise ValueError("Only guided photos require an angle")
+        return self
+
+
+LocalRejectionReason = Literal["INVALID_IMAGE", "IMAGE_TOO_LARGE", "LOW_RESOLUTION"]
+FailureCode = Literal[
+    "EVIDENCE_UNAVAILABLE", "PROVIDER_UNAVAILABLE", "PROVIDER_CONFIGURATION",
+    "INVALID_PROVIDER_RESPONSE", "PROVIDER_ERROR", "EVIDENCE_MISSING",
+]
+
+
+class PhotoRejection(_InspectionOutput):
+    retake_reason: LocalRejectionReason
+
+
+class InspectionFailure(_InspectionOutput):
+    error_code: FailureCode
+    retry_after: int | AwareDatetime | None = None
+
+
+InspectionResult = VisualInspectionResult | DefectCloseupResult | PhotoRejection | InspectionFailure
+
+
+class PhotoRetake(InspectionPhoto):
+    reason: RetakeReason | LocalRejectionReason
+
+
+PresellStatus = Literal["PENDING", "IN_PROGRESS", "RETRY_PENDING", "NEEDS_EVIDENCE", "READY_FOR_REVIEW", "FAILED"]
+
+
+class PresellPlan(_InspectionOutput):
+    status: PresellStatus
+    next_action: Literal["INSPECT_VIEW", "INSPECT_CLOSEUP", "REQUEST_VIEW", "READY_FOR_REVIEW"] | None
+    target_evidence_id: str | None = None
+    target_angle: ShoeAngle | None = None
+    required_views: int
+    sufficient_views: int
+    missing_angles: tuple[ShoeAngle, ...]
+    retakes: tuple[PhotoRetake, ...]
+    failed_evidence_ids: tuple[str, ...]
+    defects_by_evidence: dict[str, tuple[DefectObservation, ...]]
+
+    @computed_field
+    @property
+    def defect_count(self) -> int:
+        return sum(len(defects) for defects in self.defects_by_evidence.values())
+
+
+class InspectionStep(_InspectionOutput):
+    action: Literal["INSPECT_VIEW", "INSPECT_CLOSEUP"]
+    tool: Literal["load_image", "inspect_photo_view", "inspect_defect_closeup"]
+    function_name: InspectionFunction | None = None
+    evidence_id: str
+    angle: ShoeAngle | None
+    started_at: AwareDatetime
+    duration_ms: int = Field(ge=0)
+    outcome: Literal["SUCCEEDED", "RETAKE_REQUIRED", "FAILED"]
+    defect_count: int = Field(ge=0)
+    retake_reason: RetakeReason | LocalRejectionReason | None = None
+    error_code: FailureCode | None = None
+
+
+class StepExecutionResult(_InspectionOutput):
+    step: InspectionStep | None
+    results: dict[str, InspectionResult]
+    plan: PresellPlan
+
+
+class PendingRetry(_InspectionOutput):
+    evidence_id: str
+    attempts: int = Field(ge=1, le=2)
+    max_attempts: int = Field(ge=2, le=3)
+    error_code: FailureCode
+    failed_at: AwareDatetime
+    retry_at: AwareDatetime
+
+
+class PresellProgress(_InspectionOutput):
+    """Server-owned checkpoint. Derive coverage from active results after restoring."""
+
+    deal_id: str = Field(min_length=1)
+    revision_id: str = Field(min_length=1)
+    category: Literal["shoes"] = "shoes"
+    photos: tuple[InspectionPhoto, ...]
+    results: dict[str, InspectionResult] = Field(default_factory=dict)
+    steps: tuple[InspectionStep, ...] = ()
+    retry: PendingRetry | None = None
+    retired_ids: frozenset[str] = frozenset()
+
+
+class PresellCheckpoint(_InspectionOutput):
+    schema_version: int = Field(ge=1, le=1)
+    progress: PresellProgress
+
+
+class InspectionExecutionRecord(_InspectionOutput):
+    schema_version: int = Field(ge=1, le=1)
+    deal_id: str = Field(min_length=1)
+    revision_id: str = Field(min_length=1)
+    sequence: int = Field(ge=1)
+    step: InspectionStep
+    result: InspectionResult
+
+
+class ViewSummary(_InspectionOutput):
+    angle: ShoeAngle | None
+    evidence_id: str | None
+    status: Literal["MISSING", "PENDING", "SUFFICIENT", "RETAKE_REQUIRED", "RETRY_PENDING", "FAILED"]
+    retake_reason: RetakeReason | LocalRejectionReason | None = None
+    finding_count: int = 0
+    missing_regions: tuple[ShoeRegion, ...] = ()
+    partial_regions: tuple[ShoeRegion, ...] = ()
+    unclear_regions: tuple[ShoeRegion, ...] = ()
+
+
+class SummaryFinding(InspectionPhoto, DefectObservation):
+    """One observation from one active photo. Multiple photos can show the same defect."""
+
+
+class SummaryFailure(InspectionPhoto):
+    error_code: FailureCode
+
+
+class PresellSummary(_InspectionOutput):
+    deal_id: str
+    revision_id: str
+    category: Literal["shoes"]
+    status: PresellStatus
+    required_views: int
+    sufficient_views: int
+    missing_angles: tuple[ShoeAngle, ...]
+    views: tuple[ViewSummary, ...]
+    closeups: tuple[ViewSummary, ...]
+    retakes: tuple[PhotoRetake, ...]
+    findings: tuple[SummaryFinding, ...]
+    failures: tuple[SummaryFailure, ...]
+    retry: PendingRetry | None
+
+    @computed_field
+    @property
+    def ready_for_review(self) -> bool:
+        return self.status == "READY_FOR_REVIEW"
+
+    @computed_field
+    @property
+    def finding_count(self) -> int:
+        return len(self.findings)
+
+    @computed_field
+    @property
+    def uncertain_count(self) -> int:
+        return sum(f.visibility == "UNCERTAIN" for f in self.findings)
+
+
+class ActivityEntry(_InspectionOutput):
+    sequence: int
+    kind: Literal["success", "finding", "uncertain", "retake", "retry", "failure"]
+    started_at: AwareDatetime
+    duration_ms: int
+    evidence_id: str = Field(exclude=True)
+    tool: str = Field(exclude=True)
+    function_name: InspectionFunction | None = Field(exclude=True)
+    angle: ShoeAngle | None
+    status: str
+    title: str
+    description: str
+    finding_count: int
+    uncertain_count: int
+
+
+class ActivityTimeline(_InspectionOutput):
+    status: PresellStatus
+    status_label: str
+    sufficient_views: int
+    required_views: int
+    finding_count: int
+    uncertain_count: int
+    entries: tuple[ActivityEntry, ...]
+    retry_at: AwareDatetime | None
+    next_action: str
