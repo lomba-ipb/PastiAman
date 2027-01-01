@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
 from time import perf_counter_ns
 
+from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
 from apps.evidence.angles import REQUIRED_ANGLES, SHOE_REGIONS, ShoeAngle
@@ -12,6 +13,7 @@ from integrations import gemini
 
 from . import tools
 from .schemas import (
+    ComparisonAccess, ComparisonResult,
     DefectCloseupResult, InspectionExecutionRecord, InspectionFailure, InspectionPhoto, InspectionResult,
     InspectionStep, PairEligibility, PendingRetry, PhotoRejection, PhotoRetake, PostsellPairing, PostsellQuality,
     PostsellView, PresellCheckpoint, PresellPlan, PresellProgress, PresellSummary, StepExecutionResult,
@@ -167,6 +169,42 @@ def inspect_postsell_pair(
         deal_id=pairing.deal_id, revision_id=pairing.revision_id, pair=pair,
         baseline=view, known_defects=pairing.known_defects, delivery=delivery,
     )
+
+
+def execute_postsell_comparison(
+    eligibility: PairEligibility, *, authorize: Callable[[], ComparisonAccess | None],
+    load_original: Callable[[ComparisonAccess, str], bytes],
+) -> ComparisonResult | InspectionFailure:
+    """Compare one previously checked pair for the current buyer."""
+    access = authorize()
+    if not isinstance(access, ComparisonAccess) or access.actor_id != access.deal.buyer_id:
+        raise PermissionDenied
+
+    def recheck_access():
+        if authorize() != access:
+            raise PermissionDenied
+
+    pairing = tools.pair_postsell_photos(
+        deal=access.deal, revision=access.revision, approvals=access.approvals,
+        presell=access.presell, postsell=access.postsell,
+    )
+    pair = tools.require_comparable_pair(pairing, eligibility)
+    originals = {}
+    for key in (pair.presell_id, pair.postsell_id):
+        if key == pair.postsell_id:
+            recheck_access()
+        data = tools.load_evidence_image(key, lambda evidence_id: load_original(access, evidence_id))
+        if isinstance(data, InspectionFailure):
+            return data
+        originals[key] = data
+    try:
+        result = tools.compare_photo_pair(pairing, eligibility, originals, before_request=recheck_access)
+    except tools.InvalidComparisonOriginal:
+        return InspectionFailure(error_code="EVIDENCE_INVALID")
+    except gemini.GeminiError as error:
+        return _provider_failure(error)
+    recheck_access()
+    return result
 
 
 def _inspect_target(category: str, plan: PresellPlan, load_image: Callable[[str], bytes]):

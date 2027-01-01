@@ -38,6 +38,7 @@ _RETAKES = {
 }
 _FAILURES = {
     "EVIDENCE_MISSING": "Foto tidak ditemukan.",
+    "EVIDENCE_INVALID": "Foto asli tidak dapat digunakan untuk perbandingan.",
     "EVIDENCE_UNAVAILABLE": "Foto belum dapat diakses.",
     "INVALID_PROVIDER_RESPONSE": "Hasil pemeriksaan tidak dapat digunakan.",
     "PROVIDER_CONFIGURATION": "Layanan pemeriksaan belum siap.",

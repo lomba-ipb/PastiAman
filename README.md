@@ -514,6 +514,24 @@ provider failures do not produce findings or trigger an automatic retry.
 Run `python manage.py test apps.inspections.test_comparison_gemini` to verify
 the SDK request and response handling offline with generated photographs.
 
+### Authorized postsell comparison
+
+Call `apps.inspections.agent.execute_postsell_comparison(eligibility, authorize=...,
+load_original=...)` with a server-produced decision. Bind `authorize()` to the
+authenticated actor and deal. Return fresh `ComparisonAccess` records in stable
+order only while the buyer may inspect this delivered deal, otherwise return
+`None`. The agent checks the buyer, locked revision, approvals and photo pair.
+It rechecks access before the second read, before Gemini and before returning
+findings. Denial or a changed grant raises `PermissionDenied`. An inconsistent
+pair or stale decision raises `ValueError`.
+
+`load_original(access, evidence_id)` must enforce access and return the verified
+original bytes for that ID. One attempt reads each selected photo at most once
+and makes at most one comparison request. It returns a `ComparisonResult` or
+`InspectionFailure`. Unusable bytes return `EVIDENCE_INVALID`. No retry or write
+is performed. Run `python manage.py test apps.inspections.test_comparison_execution`
+with mocked permissions, storage and Gemini responses.
+
 ### Local inspection preview
 
 With `DEBUG=True`, open <http://127.0.0.1:8000/inspeksi/pratinjau/> and use

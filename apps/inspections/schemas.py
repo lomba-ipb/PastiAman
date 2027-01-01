@@ -112,7 +112,7 @@ class InspectionPhoto(BaseModel, strict=True, frozen=True, extra="forbid", str_s
 LocalRejectionReason = Literal["INVALID_IMAGE", "IMAGE_TOO_LARGE", "LOW_RESOLUTION"]
 FailureCode = Literal[
     "EVIDENCE_UNAVAILABLE", "PROVIDER_UNAVAILABLE", "PROVIDER_CONFIGURATION",
-    "INVALID_PROVIDER_RESPONSE", "PROVIDER_ERROR", "EVIDENCE_MISSING",
+    "INVALID_PROVIDER_RESPONSE", "PROVIDER_ERROR", "EVIDENCE_MISSING", "EVIDENCE_INVALID",
 ]
 
 
@@ -252,6 +252,18 @@ class RevisionApproval(_RevisionRef):
 class ComparisonEvidence(InspectionPhoto, _RevisionRef):
     stage: Literal["PRESELL", "POSTSELL"]
     uploader_id: str = Field(min_length=1)
+
+
+@dataclass(frozen=True)
+class ComparisonAccess:
+    """Current server records for an actor authorized to inspect a delivered deal."""
+
+    actor_id: str
+    deal: ComparisonDeal
+    revision: ComparisonRevision
+    approvals: tuple[RevisionApproval, ...]
+    presell: tuple[ComparisonEvidence, ...]
+    postsell: tuple[ComparisonEvidence, ...]
 
 
 class PhotoPair(_InspectionOutput):

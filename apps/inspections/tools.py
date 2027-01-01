@@ -177,7 +177,9 @@ _COMPARISON_OUTCOMES = {
 }
 
 
-def _require_comparable_pair(pairing: PostsellPairing, eligibility: PairEligibility) -> PhotoPair:
+def require_comparable_pair(pairing: PostsellPairing, eligibility: PairEligibility) -> PhotoPair:
+    # A copied decision may still carry the checks for a superseded photo.
+    PairEligibility.model_validate(dict(eligibility))
     pair = get_photo_pair(pairing, eligibility.pair.angle)
     baseline = eligibility.baseline
     if (
@@ -195,24 +197,31 @@ def _require_comparable_pair(pairing: PostsellPairing, eligibility: PairEligibil
     return pair
 
 
+class InvalidComparisonOriginal(ValueError):
+    """An original failed local quality checks after eligibility was established."""
+
+
 def compare_photo_pair(
     pairing: PostsellPairing, eligibility: PairEligibility, originals: Mapping[str, bytes],
+    *, before_request: Callable[[], None] | None = None,
 ) -> ComparisonResult:
     """Compare two authorized originals keyed by their immutable evidence IDs."""
-    pair = _require_comparable_pair(pairing, eligibility)
+    pair = require_comparable_pair(pairing, eligibility)
     before, after = originals.get(pair.presell_id), originals.get(pair.postsell_id)
     for data in (before, after):
         if not isinstance(data, bytes):
             raise ValueError("Both comparison originals are required")
         measured = check_image_quality(data)
         if not measured.is_usable or "POSSIBLE_BLUR" in measured.issues:
-            raise ValueError("Unusable comparison original")
+            raise InvalidComparisonOriginal("Unusable comparison original")
     defects = [
         defect.model_dump(include={"type", "location", "description", "visibility"}) | {"known_defect_index": i}
         for i, defect in enumerate(pairing.known_defects)
         if defect.evidence_id == pair.presell_id and defect.angle == pair.angle
     ]
     instruction = prompts.POSTSELL_COMPARISON.format(angle=pair.angle, regions=", ".join(SHOE_REGIONS[pair.angle]))
+    if before_request is not None:
+        before_request()
     _, arguments = gemini.request_image_pair_function(
         presell=(before, _photo_mime(before)), postsell=(after, _photo_mime(after)),
         context=json.dumps(defects, ensure_ascii=False), instruction=instruction,
@@ -225,7 +234,7 @@ def record_comparison_observations(
     pairing: PostsellPairing, eligibility: PairEligibility, arguments: dict,
 ) -> ComparisonResult:
     """Bind one complete region report to the authorized pair without reading either original."""
-    pair = _require_comparable_pair(pairing, eligibility)
+    pair = require_comparable_pair(pairing, eligibility)
     try:
         report = ComparisonReport.model_validate(arguments)
     except ValidationError:
