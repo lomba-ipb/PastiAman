@@ -37,9 +37,13 @@ def homepage(request):
     if not _can_open_homepage(request):
         return redirect("landing")
 
+    user = request.user
+    display_name = "Rani"
+    if user.is_authenticated:
+        display_name = user.first_name or user.get_username()
     counts = Counter(item["role"] for item in EXAMPLE_TRANSACTIONS)
     return render(request, "core/homepage/index.html", {
-        "display_name": "Rani",
+        "display_name": display_name,
         "transactions": EXAMPLE_TRANSACTIONS,
         "filters": [
             ("all", "Semua", counts.total()),

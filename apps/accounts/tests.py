@@ -1,3 +1,249 @@
-from django.test import TestCase
+from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import AnonymousUser
+from django.test import RequestFactory, TestCase
+from django.urls import reverse
+from django.contrib.messages import get_messages
 
-# Create your tests here.
+User = get_user_model()
+
+
+class LoginLogoutViewTests(TestCase):
+    def setUp(self):
+        self.login_url = reverse("accounts:login")
+        self.logout_url = reverse("accounts:logout")
+        self.homepage_url = reverse("homepage")
+        self.landing_url = reverse("landing")
+        self.password = "PastiAman123!"
+        self.user = User.objects.create_user(
+            username="alfan",
+            email="alfan@example.com",
+            password=self.password,
+        )
+
+    def test_login_page_renders_for_anonymous_user(self):
+        response = self.client.get(self.login_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "accounts/login.html")
+
+    def test_login_succeeds_case_insensitive_email_and_browser_session(self):
+        response = self.client.post(
+            self.login_url,
+            {"email": "ALFAN@Example.com", "password": self.password},
+        )
+
+        self.assertRedirects(
+            response, self.homepage_url, fetch_redirect_response=False
+        )
+        self.assertIn("_auth_user_id", self.client.session)
+        self.assertTrue(self.client.session.get_expire_at_browser_close())
+
+    def test_protected_link_returns_to_original_query_after_login_retry(self):
+        destination = "/undangan/42/?tab=detail&lang=id"
+        request = RequestFactory().get(destination)
+        request.user = AnonymousUser()
+        response = login_required(lambda request: self.fail())(request)
+        self.assertEqual(response.url.split("?")[0], self.login_url)
+
+        failed = self.client.post(
+            response.url, {"email": self.user.email, "password": "wrong"}
+        )
+        self.assertContains(failed, "Email atau kata sandi yang kamu masukkan salah.")
+        success = self.client.post(
+            response.url, {"email": self.user.email, "password": self.password}
+        )
+        self.assertRedirects(success, destination, fetch_redirect_response=False)
+
+    def test_login_falls_back_to_homepage_for_unsafe_next(self):
+        for target in (
+            "https://external.example/",
+            "//external.example/",
+            "http://testserver/",
+        ):
+            with self.subTest(target=target):
+                self.client.logout()
+                response = self.client.post(
+                    self.login_url,
+                    {"email": self.user.email, "password": self.password},
+                    query_params={"next": target},
+                    secure=True,
+                )
+                self.assertRedirects(
+                    response, self.homepage_url, fetch_redirect_response=False
+                )
+
+    def test_login_with_remember_me_sets_14_day_session(self):
+        response = self.client.post(
+            self.login_url,
+            {
+                "email": self.user.email,
+                "password": self.password,
+                "remember_me": "on",
+            },
+        )
+
+        self.assertRedirects(
+            response, self.homepage_url, fetch_redirect_response=False
+        )
+        self.assertFalse(self.client.session.get_expire_at_browser_close())
+        self.assertEqual(
+            self.client.session.get_expiry_age(), 60 * 60 * 24 * 14
+        )
+
+    def test_login_rejects_wrong_password_with_indonesian_error(self):
+        response = self.client.post(
+            self.login_url,
+            {"email": self.user.email, "password": "salah-password"},
+        )
+
+        self.assertContains(
+            response, "Email atau kata sandi yang kamu masukkan salah."
+        )
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_login_empty_fields_show_indonesian_errors(self):
+        response = self.client.post(self.login_url, {"email": "", "password": ""})
+
+        self.assertContains(response, "Email wajib diisi.")
+        self.assertContains(response, "Kata sandi wajib diisi.")
+
+    def test_authenticated_user_is_redirected_from_login(self):
+        self.client.force_login(self.user)
+        response = self.client.get(self.login_url)
+
+        self.assertRedirects(
+            response, self.homepage_url, fetch_redirect_response=False
+        )
+
+    def test_logout_only_happens_on_post(self):
+        self.client.force_login(self.user)
+
+        get_response = self.client.get(self.logout_url)
+        self.assertRedirects(
+            get_response, self.landing_url, fetch_redirect_response=False
+        )
+        self.assertIn("_auth_user_id", self.client.session)
+
+        post_response = self.client.post(self.logout_url)
+        self.assertRedirects(
+            post_response, self.landing_url, fetch_redirect_response=False
+        )
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+class RegisterViewTests(TestCase):
+    def setUp(self):
+        self.register_url = reverse("accounts:register")
+        self.homepage_url = reverse("homepage")
+        self.existing_user = User.objects.create_user(
+            username="alfan",
+            email="alfan@example.com",
+            password="PastiAman123!",
+        )
+
+    def test_register_page_renders_for_anonymous_user(self):
+        response = self.client.get(self.register_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "accounts/register.html")
+
+    def test_register_creates_user_normalizes_email_and_logs_in(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "full_name": "Alfan Karim",
+                "username": "alfanbaru",
+                "email": "  Alfan.Baru@Example.com ",
+                "password1": "AmanBanget123!",
+                "password2": "AmanBanget123!",
+            },
+        )
+
+        self.assertRedirects(
+            response, self.homepage_url, fetch_redirect_response=False
+        )
+        created_user = User.objects.get(username="alfanbaru")
+        self.assertEqual(created_user.first_name, "Alfan Karim")
+        self.assertEqual(created_user.email, "alfan.baru@example.com")
+        self.assertIn("_auth_user_id", self.client.session)
+        stored_messages = [
+            str(m) for m in get_messages(response.wsgi_request)
+        ]
+        self.assertIn("Akun kamu berhasil dibuat.", stored_messages)
+
+    def test_register_rejects_password_matching_full_name(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "full_name": "Dewi Lestari",
+                "username": "pembeli42",
+                "email": "buyer@example.com",
+                "password1": "Dewi Lestari",
+                "password2": "Dewi Lestari",
+            },
+        )
+
+        self.assertContains(response, "Kata sandi terlalu mirip dengan data akunmu.")
+        self.assertFalse(User.objects.filter(username="pembeli42").exists())
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_register_rejects_duplicate_email_and_username(self):
+        response = self.client.post(
+            self.register_url,
+            {
+                "full_name": "Duplikat",
+                "username": "alfan",
+                "email": "ALFAN@EXAMPLE.COM",
+                "password1": "AmanBanget123!",
+                "password2": "AmanBanget123!",
+            },
+        )
+
+        self.assertContains(response, "Nama pengguna ini sudah digunakan.")
+        self.assertContains(response, "Email ini sudah terdaftar.")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_register_rejects_password_mismatch_and_short_password(self):
+        mismatch = self.client.post(
+            self.register_url,
+            {
+                "full_name": "User Baru",
+                "username": "userbaru1",
+                "email": "baru1@example.com",
+                "password1": "AmanBanget123!",
+                "password2": "BedaBanget123!",
+            },
+        )
+        self.assertContains(mismatch, "Konfirmasi kata sandi tidak cocok.")
+
+        short = self.client.post(
+            self.register_url,
+            {
+                "full_name": "User Baru",
+                "username": "userbaru2",
+                "email": "baru2@example.com",
+                "password1": "abc12",
+                "password2": "abc12",
+            },
+        )
+        self.assertContains(short, "Kata sandi minimal terdiri dari 8 karakter.")
+
+    def test_register_empty_fields_show_indonesian_errors(self):
+        response = self.client.post(self.register_url, {})
+
+        for message in (
+            "Nama lengkap wajib diisi.",
+            "Nama pengguna wajib diisi.",
+            "Email wajib diisi.",
+            "Kata sandi wajib diisi.",
+            "Konfirmasi kata sandi wajib diisi.",
+        ):
+            self.assertContains(response, message)
+
+    def test_authenticated_user_is_redirected_from_register(self):
+        self.client.force_login(self.existing_user)
+        response = self.client.get(self.register_url)
+
+        self.assertRedirects(
+            response, self.homepage_url, fetch_redirect_response=False
+        )
