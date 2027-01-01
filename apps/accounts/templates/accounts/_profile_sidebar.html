@@ -11,8 +11,11 @@
         <p>Bergabung sejak {{ joined_label }}</p>
     </div>
     <nav class="profile-menu" aria-label="Menu akun">
-        <a class="profile-menu-active" href="{% url 'accounts:profile' %}" aria-current="page">
+        <a class="{% if active_page != 'settings' %}profile-menu-active{% endif %}" href="{% url 'accounts:profile' %}" {% if active_page != 'settings' %}aria-current="page"{% endif %}>
             <span aria-hidden="true">♙</span> Profil saya
+        </a>
+        <a class="{% if active_page == 'settings' %}profile-menu-active{% endif %}" href="{% url 'accounts:profile-settings' %}" {% if active_page == 'settings' %}aria-current="page"{% endif %}>
+            <span aria-hidden="true">⚙</span> Pengaturan
         </a>
         <div class="profile-menu-divider"></div>
         <form method="post" action="{% url 'accounts:logout' %}">

@@ -193,6 +193,91 @@ class ProfilePageTests(TestCase):
                 self.assertTrue(profile.photo.name.startswith("profiles/"))
                 self.assertTrue(profile.photo.storage.exists(profile.photo.name))
 
+    def test_profile_settings_requires_login(self):
+        settings_url = reverse("accounts:profile-settings")
+        response = self.client.get(settings_url)
+
+        self.assertRedirects(
+            response,
+            f"{reverse('accounts:login')}?next={settings_url}",
+            fetch_redirect_response=False,
+        )
+
+    def test_profile_settings_renders_notification_and_password_controls(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("accounts:profile-settings"))
+
+        self.assertTemplateUsed(response, "accounts/profile_settings.html")
+        self.assertContains(response, "Undangan transaksi")
+        self.assertContains(response, "Keamanan akun")
+        self.assertContains(response, "Kata sandi saat ini")
+        self.assertContains(response, reverse("accounts:profile"))
+
+    def test_profile_settings_persists_notification_preferences(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            reverse("accounts:profile-settings"),
+            {
+                "action": "notifications",
+                "notify_condition_changes": "on",
+                "notify_new_login": "on",
+            },
+        )
+
+        self.assertRedirects(response, reverse("accounts:profile-settings"))
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.profile.notify_transaction_invites)
+        self.assertTrue(self.user.profile.notify_condition_changes)
+        self.assertFalse(self.user.profile.notify_transaction_status)
+        self.assertTrue(self.user.profile.notify_new_login)
+
+    def test_profile_settings_changes_password_and_keeps_session(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            reverse("accounts:profile-settings"),
+            {
+                "action": "password",
+                "old_password": "PastiAman123!",
+                "new_password1": "PastiAmanBaru123!",
+                "new_password2": "PastiAmanBaru123!",
+            },
+        )
+
+        self.assertRedirects(response, reverse("accounts:profile-settings"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("PastiAmanBaru123!"))
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_profile_settings_rejects_wrong_current_password(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            reverse("accounts:profile-settings"),
+            {
+                "action": "password",
+                "old_password": "salah",
+                "new_password1": "PastiAmanBaru123!",
+                "new_password2": "PastiAmanBaru123!",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Kata sandi saat ini tidak benar")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("PastiAman123!"))
+
+    def test_homepage_account_menu_links_to_profile_and_settings(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("homepage"))
+
+        self.assertContains(response, reverse("accounts:profile"))
+        self.assertContains(response, reverse("accounts:profile-settings"))
+        self.assertContains(response, "Menu akun Rani Putri")
+
 
 class LoginLogoutViewTests(TestCase):
     def setUp(self):

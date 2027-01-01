@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib.auth import authenticate, get_user_model, password_validation
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import PasswordChangeForm, UserCreationForm
 from django.core.exceptions import ValidationError
 
 from .models import Profile
@@ -225,3 +225,32 @@ class ProfileForm(forms.ModelForm):
         if photo and photo.size > 5 * 1024 * 1024:
             raise ValidationError("Ukuran foto maksimal 5 MB.")
         return photo
+
+
+class NotificationPreferencesForm(forms.ModelForm):
+    class Meta:
+        model = Profile
+        fields = (
+            "notify_transaction_invites",
+            "notify_condition_changes",
+            "notify_transaction_status",
+            "notify_new_login",
+        )
+
+
+class ProfilePasswordChangeForm(PasswordChangeForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["old_password"].label = "Kata sandi saat ini"
+        self.error_messages["password_incorrect"] = (
+            "Kata sandi saat ini tidak benar. Coba lagi."
+        )
+        self.fields["new_password1"].label = "Kata sandi baru"
+        self.fields["new_password1"].help_text = (
+            "Gunakan minimal 8 karakter dan jangan memakai kata sandi umum."
+        )
+        self.fields["new_password2"].label = "Ulangi kata sandi baru"
+        self.fields["new_password2"].help_text = "Masukkan kembali kata sandi baru yang sama."
+        self.fields["new_password2"].error_messages["password_mismatch"] = (
+            "Kata sandi yang kamu masukkan belum sama."
+        )

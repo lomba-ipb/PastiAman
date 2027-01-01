@@ -13,6 +13,10 @@ class Profile(models.Model):
     instagram = models.CharField(max_length=100, blank=True)
     facebook = models.CharField(max_length=100, blank=True)
     photo = models.ImageField(upload_to="profiles/%Y/%m/", blank=True)
+    notify_transaction_invites = models.BooleanField(default=True)
+    notify_condition_changes = models.BooleanField(default=True)
+    notify_transaction_status = models.BooleanField(default=False)
+    notify_new_login = models.BooleanField(default=True)
 
     def __str__(self):
         return f"Profile for {self.user}"

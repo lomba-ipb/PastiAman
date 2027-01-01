@@ -1,12 +1,19 @@
 from django.contrib import messages
-from django.contrib.auth import login, logout
+from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from .forms import LoginForm, ProfileAccountForm, ProfileForm, RegisterForm
+from .forms import (
+    LoginForm,
+    NotificationPreferencesForm,
+    ProfileAccountForm,
+    ProfilePasswordChangeForm,
+    ProfileForm,
+    RegisterForm,
+)
 from .models import Profile
 
 
@@ -113,3 +120,35 @@ def profile_edit_view(request):
     context = _profile_context(request.user, profile)
     context.update({"user_form": user_form, "profile_form": profile_form})
     return render(request, "accounts/profile_edit.html", context)
+
+
+@login_required
+def profile_settings_view(request):
+    profile = Profile.objects.filter(user=request.user).first()
+    if profile is None:
+        profile = Profile(user=request.user)
+
+    notification_form = NotificationPreferencesForm(instance=profile)
+    password_form = ProfilePasswordChangeForm(user=request.user)
+
+    if request.method == "POST" and request.POST.get("action") == "notifications":
+        notification_form = NotificationPreferencesForm(request.POST, instance=profile)
+        if notification_form.is_valid():
+            notification_form.save()
+            messages.success(request, "Pengaturan notifikasi berhasil disimpan.")
+            return redirect("accounts:profile-settings")
+    elif request.method == "POST" and request.POST.get("action") == "password":
+        password_form = ProfilePasswordChangeForm(user=request.user, data=request.POST)
+        if password_form.is_valid():
+            user = password_form.save()
+            update_session_auth_hash(request, user)
+            messages.success(request, "Kata sandi berhasil diperbarui.")
+            return redirect("accounts:profile-settings")
+
+    context = _profile_context(request.user, profile)
+    context.update({
+        "active_page": "settings",
+        "notification_form": notification_form,
+        "password_form": password_form,
+    })
+    return render(request, "accounts/profile_settings.html", context)

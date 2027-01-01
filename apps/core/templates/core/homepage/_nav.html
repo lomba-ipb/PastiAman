@@ -14,11 +14,29 @@
                 <span class="text-sm tablet:hidden">Undangan</span>
             </button>
             <span class="h-7 w-px bg-panel max-tablet:hidden"></span>
-            <button disabled class="flex items-center gap-2.5 text-[17px]" aria-label="Profil {{ display_name }}">
-                <img class="rounded-full max-tablet:size-9" src="{% static 'images/homepage/avatar.webp' %}" width="40" height="40" alt="">
-                <span class="max-w-36 truncate max-laptop:max-w-16 max-tablet:hidden">{{ display_name }}</span>
-                <img class="max-tablet:hidden" src="{% static 'images/homepage/chevron-down.svg' %}" alt="">
-            </button>
+            {% if request.user.is_authenticated %}
+                <details class="account-dropdown">
+                    <summary aria-label="Menu akun {{ display_name }}">
+                        {% if profile.photo %}
+                            <img class="account-dropdown-avatar" src="{{ profile.photo.url }}" width="40" height="40" alt="">
+                        {% else %}
+                            <img class="account-dropdown-avatar" src="{% static 'images/homepage/avatar.webp' %}" width="40" height="40" alt="">
+                        {% endif %}
+                        <span>{{ display_name }}</span>
+                        <img class="account-dropdown-chevron" src="{% static 'images/homepage/chevron-down.svg' %}" alt="">
+                    </summary>
+                    <nav class="account-dropdown-menu" aria-label="Menu akun">
+                        <a href="{% url 'accounts:profile' %}">Profil saya</a>
+                        <a href="{% url 'accounts:profile-settings' %}">Pengaturan</a>
+                        <form method="post" action="{% url 'accounts:logout' %}">
+                            {% csrf_token %}
+                            <button type="submit">Keluar</button>
+                        </form>
+                    </nav>
+                </details>
+            {% else %}
+                <a class="text-brand" href="{% url 'accounts:login' %}">Masuk</a>
+            {% endif %}
         </div>
     </div>
 </header>

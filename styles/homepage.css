@@ -14,6 +14,17 @@
 @layer components {
     .home-container { @apply mx-auto w-[min(90%,1248px)] max-laptop:w-[92%] max-phone:w-[calc(100%-40px)] max-[361px]:w-[calc(100%-28px)]; }
 
+    .account-dropdown { @apply relative; }
+    .account-dropdown summary { @apply flex cursor-pointer list-none items-center gap-2.5 text-[17px] text-brand; }
+    .account-dropdown summary::-webkit-details-marker { display: none; }
+    .account-dropdown-avatar { @apply size-10 rounded-full border-2 border-brand object-cover max-tablet:size-9; }
+    .account-dropdown summary > span { @apply max-w-36 truncate max-laptop:max-w-16 max-tablet:hidden; }
+    .account-dropdown-chevron { @apply max-tablet:hidden; }
+    .account-dropdown-menu { @apply absolute right-0 z-20 mt-3 min-w-48 overflow-hidden rounded-xl border border-[#dbe5f2] bg-white p-2 shadow-[0_12px_30px_rgba(16,31,56,.14)]; }
+    .account-dropdown-menu a, .account-dropdown-menu button { @apply block w-full rounded-lg px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-[#eaf2ff] hover:text-brand; }
+    .account-dropdown-menu form { @apply mt-1 border-t border-[#dbe5f2] pt-1; }
+    .account-dropdown-menu button { @apply text-[#ce3443]; }
+
     .home-banner {
         @apply mt-[30px] flex min-h-[302px] flex-col justify-center rounded-[26px] px-[54px] py-8;
         background:
