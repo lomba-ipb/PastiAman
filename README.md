@@ -452,6 +452,18 @@ preserves the local result, report and function name. Its status is
 outcome assesses damage. Run `python manage.py test apps.inspections.test_postsell_visual`
 with generated photographs, mocked evidence, storage and Gemini function calls.
 
+For delivery side views, Gemini compares the toe and heel of the same shoe
+in the photo. A toe to the left of the heel means `left`, even if the shoe sits
+on the right of the frame. If the sole is detached, use the upper to determine
+direction. An uncertain direction should be reported as `unknown`. A missing
+or partial region still takes priority over an uncertain or reversed side.
+
+Run `python manage.py test apps.inspections.test_postsell_orientation` for the
+offline orientation checks. Tests mirror the intact and damaged photographs
+in memory. The application sends the original delivery bytes unchanged.
+Mocked responses verify the request and Django decisions. Measuring direction
+recognition requires a separate live evaluation.
+
 ### Local inspection preview
 
 With `DEBUG=True`, open <http://127.0.0.1:8000/inspeksi/pratinjau/> and use

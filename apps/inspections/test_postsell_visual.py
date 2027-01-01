@@ -11,7 +11,7 @@ from .test_gemini import SIDE, SOLE, MockGeminiTestCase, assessments
 from .test_quality import DAMAGED_SHOE, INTACT_SHOE, encode
 
 
-class PostsellVisualTests(MockGeminiTestCase):
+class PostsellVisualCase(MockGeminiTestCase):
     def setUp(self):
         super().setUp()
         self.pairing = schemas.PostsellPairing(
@@ -31,6 +31,8 @@ class PostsellVisualTests(MockGeminiTestCase):
         self.assertEqual(len(self.requests), 1)
         return result
 
+
+class PostsellVisualTests(PostsellVisualCase):
     def test_complete_intact_damaged_and_off_center_views_are_ready_for_comparison(self):
         with Image.open(INTACT_SHOE) as shoe:
             off_center = encode(shoe.crop((0, 180, shoe.width, shoe.height)))
