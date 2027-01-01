@@ -1,9 +1,11 @@
 """Database writes for authorized inspection runs."""
 
+from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -53,6 +55,7 @@ def release_presell_lease(run: InspectionRunBase, token: UUID, *, now: datetime 
 
 def save_presell_attempt(
     run: InspectionRunBase, before: PresellProgress, after: PresellProgress,
+    *, token: UUID | None = None, clock: Callable[[], datetime] = timezone.now,
 ) -> InspectionStepBase | None:
     """Persist one completed attempt for an authorized run, or skip unchanged progress."""
     step = persistence.step_fields(run.pk, before, after)
@@ -62,10 +65,39 @@ def save_presell_attempt(
     fields = persistence.run_fields(after)
     with transaction.atomic():
         locked = type(run).objects.select_for_update().get(pk=run.pk)
-        if locked.lease_token is not None:
-            raise ValueError("Cannot save a reserved inspection without its lease")
+        if locked.lease_token != token:
+            raise ValueError("Inspection lease does not match")
         _require_current_progress(locked, before)
         locked.status = fields["status"]
         locked.checkpoint = fields["checkpoint"]
         locked.save(update_fields=["status", "checkpoint", "updated_at"])
-        return locked.steps.create(**step)
+        saved = locked.steps.create(**step)
+        if token is not None:
+            # Check expiry at the final write. A lost lease rolls back both writes.
+            if not release_presell_lease(locked, token, now=clock()):
+                raise ValueError("Inspection lease expired or replaced")
+            locked.lease_token = locked.lease_expires_at = None
+        return saved
+
+
+def execute_presell_attempt(
+    run: InspectionRunBase, progress: PresellProgress, load_image: Callable[[str], bytes],
+    *, clock: Callable[[], datetime] = timezone.now,
+) -> InspectionStepBase | None:
+    """Claim, execute and save at most one attempt for an authorized revision."""
+    if not transaction.get_autocommit():
+        raise RuntimeError("Inspection execution requires autocommit")
+    token = acquire_presell_lease(run, progress, now=clock())
+    if token is None:
+        return None
+    try:
+        after = agent.resume_presell_inspection(progress, load_image, clock=clock)
+        saved = save_presell_attempt(run, progress, after, token=token, clock=clock)
+    except Exception:
+        # Preserve the original error if the database is down. The lease will expire.
+        with suppress(DatabaseError):
+            release_presell_lease(run, token, now=clock())
+        raise
+    if saved is None:
+        release_presell_lease(run, token, now=clock())
+    return saved

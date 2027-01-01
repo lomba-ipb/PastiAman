@@ -67,8 +67,7 @@ class InspectionRelationshipTests(InspectionDatabaseCase):
             self.fail("Unexpected original")
 
         with patch("apps.inspections.tools.inspect_photo_view", side_effect=mock_result):
-            after = agent.resume_presell_inspection(before, lambda key: self.storage[key].read_bytes(), now=now)
-        services.save_presell_attempt(run, before, after)
+            services.execute_presell_attempt(run, before, lambda key: self.storage[key].read_bytes(), clock=lambda: now)
         run.refresh_from_db()
         return self.reload(run, self.scope(run.revision))
 

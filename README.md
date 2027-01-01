@@ -266,9 +266,21 @@ At expiry another request can claim the run with a new token. Only
 `release_presell_lease(run, token)` with the current unexpired token can
 clear the reservation. These operations leave progress and activity unchanged.
 
-The existing save service rejects runs with a lease token. Executing and
-saving an attempt under a lease is still pending. Run
-`python manage.py test apps.inspections.test_leases` for simulated-clock tests.
+### Executing a reserved presell attempt
+
+After authorization, call `apps.inspections.services.execute_presell_attempt(run,
+progress, load_image)` in autocommit mode. It claims the run before loading
+one original. The loader must recheck access. Storage and Gemini run outside
+transactions. Busy or ineligible calls return `None` without loading a photo.
+
+The service returns the saved step after committing the checkpoint, activity
+and lease release together. An expired or replaced lease raises `ValueError`
+and rolls back the result. Reload progress before trying again. A provider
+request can still overlap another after expiry. Unexpected errors trigger
+best-effort release of the caller's lease and propagate to the caller.
+
+Run `python manage.py test apps.inspections.test_leased_execution apps.inspections.test_leases`
+with mocked storage, inspection results and a simulated clock.
 
 ### Saving a presell attempt
 
@@ -280,7 +292,8 @@ attempt the service validates the record, rereads the run and rejects stale
 progress. It saves the checkpoint and inserts one step through `run.steps`
 in the same transaction. Either write failing rolls back both changes.
 Use the returned step's `run` for the updated state or refresh the original
-instance. This transaction does not prevent concurrent calls to Gemini.
+instance. A reserved run requires the matching `token` keyword argument.
+Use `execute_presell_attempt` to reserve the run before calling Gemini.
 
 Run `python manage.py test apps.inspections.test_services` for rollback and
 retry tests with mocked inspection results and isolated tables.

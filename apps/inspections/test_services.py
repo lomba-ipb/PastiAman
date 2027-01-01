@@ -31,6 +31,12 @@ class SavePresellAttemptTests(InspectionDatabaseCase):
         pending = self.attempt(self.run, self.initial, GeminiUnavailable("offline", 90))
         original = self.snapshot()
         done = self.advance(pending, view("right", defects=[SCRATCH]))
+        now = pending.retry.retry_at
+        token = services.acquire_presell_lease(self.run, pending, now=now)
+        reserved = self.snapshot()
+
+        def save():
+            return services.save_presell_attempt(self.run, pending, done, token=token, clock=lambda: now)
 
         def fail_after_write(execute, sql, params, many, context):
             result = execute(sql, params, many, context)
@@ -41,10 +47,12 @@ class SavePresellAttemptTests(InspectionDatabaseCase):
         for operation in ("UPDATE", "INSERT"):
             with self.subTest(operation=operation), connection.execute_wrapper(fail_after_write):
                 with self.assertRaisesMessage(DatabaseError, "Interrupted write"):
-                    services.save_presell_attempt(self.run, pending, done)
-                self.assertEqual(self.snapshot(), original)
+                    save()
+                self.assertEqual(self.snapshot(), reserved)
 
-        step = services.save_presell_attempt(self.run, pending, done)
+        step = save()
+        self.assertIsNone(step.run.lease_token)
+        self.assertIsNone(self.snapshot()[0]["lease_expires_at"])
         self.assertEqual((step.sequence, step.outcome), (2, "SUCCEEDED"))
         self.assertEqual(step.run.checkpoint, agent.serialize_checkpoint(done))
         self.assertEqual(self.reload(self.run, done), done)

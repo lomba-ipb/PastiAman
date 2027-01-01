@@ -74,6 +74,25 @@ class PresellLeaseTests(InspectionDatabaseCase):
         self.assertFalse(self.Step.objects.exists())
         self.assertTrue(services.release_presell_lease(self.run, token, now=self.now))
 
+    def test_save_rejects_wrong_expired_and_released_tokens(self):
+        after = self.advance(self.initial, view("right"))
+        token = services.acquire_presell_lease(self.run, self.initial, now=self.now)
+        deadline = self.now + timedelta(seconds=60)
+
+        def save(key, when):
+            services.save_presell_attempt(self.run, self.initial, after, token=key, clock=lambda: when)
+
+        with self.assertRaises(ValueError):
+            save(uuid4(), self.now)
+        with self.assertRaises(ValueError):
+            save(token, deadline)
+        replacement = services.acquire_presell_lease(self.run, self.initial, now=deadline)
+        self.assertTrue(services.release_presell_lease(self.run, replacement, now=deadline))
+        with self.assertRaises(ValueError):
+            save(replacement, deadline)
+        self.assertEqual(self.reload(self.run, self.initial), self.initial)
+        self.assertFalse(self.Step.objects.exists())
+
     def test_no_claim_when_waiting_for_evidence_failed_or_ready_for_review(self):
         failed = self.advance(self.initial, GeminiConfigurationError("unavailable"))
         ready = checkpoint(map(guided, ANGLES), {f"photo-{angle}": view(angle) for angle in ANGLES})

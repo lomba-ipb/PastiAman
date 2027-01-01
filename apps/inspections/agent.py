@@ -256,9 +256,10 @@ def can_resume_presell_inspection(progress: PresellProgress, now: datetime) -> b
 
 def resume_presell_inspection(
     progress: PresellProgress, load_image: Callable[[str], bytes], *, now: datetime | None = None,
+    clock: Callable[[], datetime] = timezone.now,
 ) -> PresellProgress:
     """Advance one authorized checkpoint without sleeping or repeating completed work."""
-    start = now or timezone.now()
+    start = now or clock()
     if not can_resume_presell_inspection(progress, start):
         return progress
     photos, results = progress.photos, progress.results
@@ -269,7 +270,7 @@ def resume_presell_inspection(
     run = execute_presell_step(progress.category, photos, results, load_image, now=start)
     steps = (*progress.steps, run.step)
     result = run.results[run.step.evidence_id]
-    retry = _next_retry(steps, result, now or timezone.now()) if isinstance(result, InspectionFailure) else None
+    retry = _next_retry(steps, result, now or clock()) if isinstance(result, InspectionFailure) else None
     return progress.model_copy(update={
         "results": progress.results | run.results, "steps": steps, "retry": retry,
     })
