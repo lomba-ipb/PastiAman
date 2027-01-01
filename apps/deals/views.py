@@ -52,6 +52,26 @@ def _display_name(user):
         return ""
     return user.first_name or user.get_username()
 
+def _format_rupiah(price):
+    if price is None:
+        return "Harga belum dicatat"
+    return f"Rp{int(price):,}".replace(",", ".")
+
+def _build_ad_description(revision):
+    if not revision:
+        return ""
+    header = [revision.item_name]
+    if revision.item_size:
+        header.append(f"ukuran {revision.item_size}")
+    if revision.price is not None:
+        header.append(_format_rupiah(revision.price))
+    parts = [", ".join(header) + "."]
+    if revision.known_defects:
+        parts.append(revision.known_defects.rstrip(".") + ".")
+    if revision.shipping_terms:
+        parts.append(revision.shipping_terms.rstrip(".") + ".")
+    return " ".join(parts)
+
 def _extract_invite_token(raw_value):
     cleaned = (raw_value or "").strip()
     if not cleaned:
@@ -144,6 +164,14 @@ def deal_detail(request, deal_id):
         else {}
     )
 
+    if deal.status == DealStatus.DRAFT:
+        if is_seller and role not in approved_roles and not active_invite:
+            room_stage = "a4_review"
+        else:
+            room_stage = "a5_invite"
+    else:
+        room_stage = "room"
+
     return render(
         request,
         "deals/room.html",
@@ -180,6 +208,9 @@ def deal_detail(request, deal_id):
             "can_cancel": deal.status in CANCELLABLE_STATUSES,
             "missing_role_label": "Pembeli" if deal.buyer_id is None else "Penjual",
             "display_name": _display_name(request.user),
+            "room_stage": room_stage,
+            "formatted_price": _format_rupiah(revision.price) if revision else "Harga belum dicatat",
+            "ad_description": _build_ad_description(revision),
         },
     )
 
