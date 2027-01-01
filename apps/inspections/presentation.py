@@ -136,12 +136,17 @@ def coverage_tiles(summary: PresellSummary):
     return tiles
 
 
-def persisted_context(
+def persisted_context(run_row, step_rows, **scope) -> dict:
+    """Return only the display fields for a saved inspection."""
+    return persisted_snapshot(run_row, step_rows, **scope)[1]
+
+
+def persisted_snapshot(
     run_row: Mapping | None, step_rows: Iterable[Mapping], *, run_id: UUID, deal_id: str,
     revision_id: str, photos: tuple[InspectionPhoto, ...], product_name: str,
     photo_urls: Mapping[str, str] | None = None,
-) -> dict:
-    """Render only previously authorized rows and display URLs for one presell revision."""
+) -> tuple[PresellProgress, dict]:
+    """Keep the validated checkpoint and its display fields from the same read."""
     try:
         if run_row is None:
             raise ValueError
@@ -165,7 +170,7 @@ def persisted_context(
         elif view.finding_count:
             defects = progress.results[view.evidence_id].defects
             notes.append((VIEW_LABELS[view.angle], _describe_findings(defects)))
-    return {
+    return progress, {
         "product_name": product_name, "source": urls[cover.evidence_id] if cover else None,
         "photo_label": VIEW_LABELS[cover.angle] if cover else None,
         "timeline": timeline.model_dump(), "tiles": coverage_tiles(summary),

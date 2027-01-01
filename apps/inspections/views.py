@@ -18,8 +18,8 @@ from django.views.decorators.http import require_GET, require_POST, require_safe
 
 from integrations.storage import PHOTO_TTL, SignedPhoto
 
-from . import persistence, services
-from .presentation import persisted_context
+from . import agent, persistence, services
+from .presentation import persisted_snapshot
 from .preview import PLAYABLE, SCENARIOS, preview_context
 from .schemas import InspectionPhoto, PresellProgress
 
@@ -104,7 +104,8 @@ def advance_presell(request, run_id, *, authorize_execution, load_run, load_orig
     return HttpResponse(status=204)
 
 
-def _saved_context(request, run_id, authorize, load_rows, *, include_cover=False):
+def _saved_context(request, run_id, authorize, load_rows, *, include_cover=False,
+                   authorize_execution=None, clock=timezone.now):
     if not request.user.is_authenticated:
         return None
     try:
@@ -115,12 +116,16 @@ def _saved_context(request, run_id, authorize, load_rows, *, include_cover=False
         covers = {}
         if include_cover and access.cover_id:
             covers[access.cover_id] = reverse("saved-photo", args=[run_id])
-        context = persisted_context(
+        progress, context = persisted_snapshot(
             row, steps, run_id=run_id, deal_id=access.deal_id, revision_id=access.revision_id,
             photos=access.photos, product_name=access.product_name, photo_urls=covers,
         )
     except (ObjectDoesNotExist, PermissionDenied, ValueError):
         return None
+    if authorize_execution is not None and "lease_expires_at" in row:
+        context.update(_execution_control(
+            request.user, access, progress, row["lease_expires_at"], authorize_execution, clock(),
+        ))
     return access, context
 
 
@@ -144,10 +149,29 @@ def saved_photo(request, run_id, *, authorize, load_rows, sign, clock=timezone.n
         return HttpResponse(status=503)
 
 
+def _execution_control(user, access, progress, lease_expiry, authorize_execution, now):
+    if (lease_expiry and lease_expiry > now) or not agent.can_resume_presell_inspection(progress, now):
+        return {}
+    try:
+        grant = authorize_execution(user, access.run_id)
+    except (ObjectDoesNotExist, PermissionDenied, KeyError, ValueError, OSError, OperationalError):
+        return {}
+    if grant != PresellExecutionAccess(access.run_id, access.deal_id, access.revision_id, access.photos):
+        return {}
+    return {
+        "execution_url": reverse("advance-presell", args=[access.run_id]),
+        "execution_token": presell_execution_token(user, access.run_id, progress),
+    }
+
+
 @never_cache
 @require_safe
-def saved_result(request, run_id, *, authorize, load_rows, fragment=False):
-    saved = _saved_context(request, run_id, authorize, load_rows, include_cover=not fragment)
+def saved_result(request, run_id, *, authorize, load_rows, fragment=False,
+                 authorize_execution=None, clock=timezone.now):
+    saved = _saved_context(
+        request, run_id, authorize, load_rows, include_cover=not fragment,
+        authorize_execution=authorize_execution, clock=clock,
+    )
     if not saved:
         return HttpResponseNotFound()
     _, context = saved

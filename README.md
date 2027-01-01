@@ -372,6 +372,14 @@ or `None`. Only then may `load_rows(access)` read that run and its steps.
 Active pages refresh every three seconds without advancing the inspection.
 Denied access clears the results on the next refresh. Terminal pages stop polling.
 
+To enable manual steps in tests, pass `authorize_execution` to both saved
+views and include `lease_expires_at` in the run row. Only a seller with a
+matching execution grant sees the form when a step is due and the lease
+is free. Each click submits one signed checkpoint. Success or conflict
+refreshes the saved results. **Muat ulang hasil** only reads progress after
+a temporary error. Run `python manage.py test apps.inspections.test_execution_controls`
+with mocked permissions, storage and inspection results.
+
 Only `GET /inspeksi/<uuid:run_id>/foto/` requests a signed link. It validates
 the saved rows and the server-selected guided `PresellAccess.cover_id` before
 calling the mock signer. The redirect requires a matching run and photo,

@@ -45,8 +45,9 @@ class ExecutionEndpointCase(InspectionDatabaseCase):
             path("inspeksi/<uuid:run_id>/lanjut/", views.advance_presell, {
                 "authorize_execution": self.authorize, "load_run": self.reader,
                 "load_original": self.storage, "clock": lambda: self.now,
-            }),
+            }, name="advance-presell"),
         ]
+        self.routes = routes
         self.enterContext(self.settings(ROOT_URLCONF=routes))
         self.client = Client(enforce_csrf_checks=True)
         self.client.force_login(self.seller)

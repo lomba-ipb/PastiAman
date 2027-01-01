@@ -30,9 +30,23 @@ if (photoError) {
     updatePhoto();
 }
 
+refresh.addEventListener("htmx:beforeRequest", (event) => {
+    if (event.detail.requestConfig.verb !== "post") return;
+    const button = refresh.querySelector("#advance");
+    button.disabled = true;
+    button.textContent = "Memeriksa foto…";
+});
+
 refresh.addEventListener("htmx:afterRequest", (event) => {
-    if (event.detail.successful) return;
-    if ([401, 403, 404].includes(event.detail.xhr.status)) {
+    const { xhr, requestConfig, successful } = event.detail;
+    const reload = refresh.querySelector("[hx-get]");
+    if (requestConfig.verb === "post" && [204, 409].includes(xhr.status)) {
+        // Wait for HTMX to release the shared request lock before reading the checkpoint.
+        setTimeout(() => reload.click(), 0);
+        return;
+    }
+    if (successful) return;
+    if ([401, 403, 404].includes(xhr.status)) {
         const notice = document.createElement("p");
         notice.setAttribute("role", "alert");
         notice.className = "panel col-span-full mt-5 p-4";
@@ -43,7 +57,8 @@ refresh.addEventListener("htmx:afterRequest", (event) => {
     const message = refresh.querySelector("p");
     message.textContent = "Pembaruan gagal. Hasil terakhir tetap ditampilkan.";
     message.className = "mb-2 text-red-700";
-    refresh.querySelector("button").hidden = false;
+    refresh.querySelector("form")?.remove();
+    reload.hidden = false;
 });
 
 window.addEventListener("pageshow", (event) => {
