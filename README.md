@@ -464,6 +464,24 @@ in memory. The application sends the original delivery bytes unchanged.
 Mocked responses verify the request and Django decisions. Measuring direction
 recognition requires a separate live evaluation.
 
+### Postsell pair eligibility
+
+Call `apps.inspections.agent.inspect_postsell_pair(pairing, angle, baseline, load_image)`
+with an authorized pairing and the restored `PresellProgress` for its locked
+revision. Django checks the deal, revision and approved photo references.
+Only the selected angle needs sufficient coverage. The seller original is
+never reloaded or replaced.
+
+A missing buyer photo returns `MISSING_POSTSELL`. Otherwise, a missing or
+rejected presell observation returns `INSUFFICIENT_BASELINE`. Both skip storage
+and Gemini. A sufficient baseline allows one delivery check, returning
+`POSTSELL_RETAKE_REQUIRED` or `COMPARABLE`. Only `COMPARABLE` confirms matching
+coverage. No damage is classified. Inspection failures remain separate.
+
+The result keeps the approved view summary, original known defect references
+and any delivery check. Run `python manage.py test apps.inspections.test_pair_eligibility`
+with mocked presell observations, storage and Gemini responses.
+
 ### Local inspection preview
 
 With `DEBUG=True`, open <http://127.0.0.1:8000/inspeksi/pratinjau/> and use

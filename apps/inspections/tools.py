@@ -121,21 +121,25 @@ def check_postsell_quality(
     return local
 
 
-def _prepare_postsell_photo(
-    pairing: PostsellPairing, angle: ShoeAngle, load_image: Callable[[str], bytes],
-) -> tuple[PostsellQuality | InspectionFailure, bytes | None]:
+def get_photo_pair(pairing: PostsellPairing, angle: ShoeAngle) -> PhotoPair:
     pairs = {pair.angle: pair for pair in pairing.pairs}
     if angle not in pairs or len(pairs) != len(pairing.pairs):
         raise ValueError("Expected one pair for the requested angle")
-    pair = pairs[angle]
+    ids = [*pairing.presell_closeup_ids, *pairing.postsell_closeup_ids]
+    ids.extend(p.presell_id for p in pairing.pairs)
+    ids.extend(p.postsell_id for p in pairing.pairs if p.postsell_id is not None)
+    if len(ids) != len(set(ids)):
+        raise ValueError("Ambiguous evidence reference")
+    return pairs[angle]
+
+
+def _prepare_postsell_photo(
+    pairing: PostsellPairing, angle: ShoeAngle, load_image: Callable[[str], bytes],
+) -> tuple[PostsellQuality | InspectionFailure, bytes | None]:
+    pair = get_photo_pair(pairing, angle)
     data = None
     measured = None
     if pair.postsell_id is not None:
-        ids = [*pairing.presell_closeup_ids, *pairing.postsell_closeup_ids]
-        ids.extend(p.presell_id for p in pairing.pairs)
-        ids.extend(p.postsell_id for p in pairing.pairs if p.postsell_id is not None)
-        if len(ids) != len(set(ids)):
-            raise ValueError("Ambiguous evidence reference")
         data = load_evidence_image(pair.postsell_id, load_image)
         if isinstance(data, InspectionFailure):
             return data, None

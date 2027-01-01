@@ -313,12 +313,49 @@ class PostsellView(_InspectionOutput):
     def validate_local_quality(self):
         if self.local.status != "READY_FOR_VISUAL_CHECK":
             raise ValueError("Visual coverage requires a usable delivery photo")
+        if self.function_name == "request_view" and self.retake_reason is None:
+            raise ValueError("A replacement request requires a retake reason")
         return self
 
     @computed_field
     @property
     def status(self) -> Literal["RETAKE_REQUIRED", "READY_FOR_COMPARISON"]:
         return "RETAKE_REQUIRED" if self.retake_reason else "READY_FOR_COMPARISON"
+
+
+class PairEligibility(_RevisionRef):
+    """One guided comparison decision, with the approved findings kept intact."""
+
+    pair: PhotoPair
+    baseline: ViewSummary
+    known_defects: tuple[SummaryFinding, ...]
+    delivery: PostsellView | PostsellQuality | None = None
+
+    @model_validator(mode="after")
+    def validate_delivery(self):
+        if (self.baseline.evidence_id, self.baseline.angle) != (self.pair.presell_id, self.pair.angle):
+            raise ValueError("Baseline check belongs to another pair")
+        ready = self.baseline.status == "SUFFICIENT" and self.pair.postsell_id is not None
+        if ready != (self.delivery is not None):
+            raise ValueError("Delivery assessment requires sufficient baseline coverage and a buyer photo")
+        if self.delivery is not None:
+            local = self.delivery.local if isinstance(self.delivery, PostsellView) else self.delivery
+            if (local.deal_id, local.revision_id, local.pair) != (self.deal_id, self.revision_id, self.pair):
+                raise ValueError("Delivery check belongs to another pair")
+            if self.delivery.status == "READY_FOR_VISUAL_CHECK":
+                raise ValueError("Local quality alone cannot establish matching coverage")
+        return self
+
+    @computed_field
+    @property
+    def status(self) -> Literal[
+        "COMPARABLE", "MISSING_POSTSELL", "POSTSELL_RETAKE_REQUIRED", "INSUFFICIENT_BASELINE",
+    ]:
+        if self.pair.postsell_id is None:
+            return "MISSING_POSTSELL"
+        if self.delivery is None:
+            return "INSUFFICIENT_BASELINE"
+        return "POSTSELL_RETAKE_REQUIRED" if self.delivery.retake_reason else "COMPARABLE"
 
 
 class SummaryFailure(InspectionPhoto):

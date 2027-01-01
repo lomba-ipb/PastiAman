@@ -13,9 +13,9 @@ from integrations import gemini
 from . import tools
 from .schemas import (
     DefectCloseupResult, InspectionExecutionRecord, InspectionFailure, InspectionPhoto, InspectionResult,
-    InspectionStep, PendingRetry, PhotoRejection, PhotoRetake, PostsellPairing, PostsellQuality, PostsellView,
-    PresellCheckpoint, PresellPlan, PresellProgress, PresellSummary, StepExecutionResult, SummaryFailure,
-    SummaryFinding, ViewSummary, VisualInspectionResult,
+    InspectionStep, PairEligibility, PendingRetry, PhotoRejection, PhotoRetake, PostsellPairing, PostsellQuality,
+    PostsellView, PresellCheckpoint, PresellPlan, PresellProgress, PresellSummary, StepExecutionResult,
+    SummaryFailure, SummaryFinding, ViewSummary, VisualInspectionResult,
 )
 
 PriorResults = Mapping[str, InspectionResult | gemini.GeminiError]
@@ -28,7 +28,7 @@ def _validate_result(photo: InspectionPhoto, result: VisualInspectionResult | De
         if sorted(r.region for r in result.regions) != sorted(required):
             raise ValueError("Region assessments do not match the requested view")
         if sufficient and (
-            result.observed_angle != photo.angle
+            result.function_name == "request_view" or result.observed_angle != photo.angle
             or result.missing_regions or result.partial_regions or result.unclear_regions
             or any(r.status != "VISIBLE" for r in result.regions)
         ):
@@ -139,6 +139,34 @@ def inspect_postsell_view(
         return tools.check_postsell_coverage(pairing, angle, load_image)
     except gemini.GeminiError as error:
         return _provider_failure(error)
+
+
+def inspect_postsell_pair(
+    pairing: PostsellPairing, angle: ShoeAngle, baseline: PresellProgress, load_image: Callable[[str], bytes],
+) -> PairEligibility | InspectionFailure:
+    """Use the locked presell checkpoint before reading one authorized buyer original."""
+    pair = tools.get_photo_pair(pairing, angle)
+    if (baseline.deal_id, baseline.revision_id) != (pairing.deal_id, pairing.revision_id):
+        raise ValueError("Presell checkpoint outside the approved revision")
+    expected = {(p.presell_id, p.angle) for p in pairing.pairs}
+    expected.update((key, None) for key in pairing.presell_closeup_ids)
+    if {(p.evidence_id, p.angle) for p in baseline.photos} != expected:
+        raise ValueError("Presell checkpoint differs from the approved photos")
+    summary = build_presell_summary(baseline)
+    view = next(v for v in summary.views if v.angle == angle)
+    delivery = None
+    if pair.postsell_id is not None:
+        result = baseline.results.get(pair.presell_id)
+        if isinstance(result, InspectionFailure):
+            return result
+        if view.status == "SUFFICIENT":
+            delivery = inspect_postsell_view(pairing, angle, load_image)
+            if isinstance(delivery, InspectionFailure):
+                return delivery
+    return PairEligibility(
+        deal_id=pairing.deal_id, revision_id=pairing.revision_id, pair=pair,
+        baseline=view, known_defects=pairing.known_defects, delivery=delivery,
+    )
 
 
 def _inspect_target(category: str, plan: PresellPlan, load_image: Callable[[str], bytes]):

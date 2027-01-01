@@ -33,6 +33,13 @@ class PostsellVisualCase(MockGeminiTestCase):
 
 
 class PostsellVisualTests(PostsellVisualCase):
+    def test_retake_proposal_cannot_be_restored_as_a_ready_view(self):
+        ready = self.check_view(self.photo)
+        with self.assertRaises(ValueError):
+            schemas.PostsellView(
+                local=ready.local, report=ready.report, function_name="request_view", retake_reason=None,
+            )
+
     def test_complete_intact_damaged_and_off_center_views_are_ready_for_comparison(self):
         with Image.open(INTACT_SHOE) as shoe:
             off_center = encode(shoe.crop((0, 180, shoe.width, shoe.height)))
