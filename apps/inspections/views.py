@@ -4,15 +4,17 @@ from uuid import UUID
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
+from django.db import OperationalError
 from django.http import FileResponse, HttpResponse, HttpResponseNotFound, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_safe
+from django.views.decorators.http import require_GET, require_POST, require_safe
 
 from integrations.storage import PHOTO_TTL, SignedPhoto
 
+from . import persistence, services
 from .presentation import persisted_context
 from .preview import PLAYABLE, SCENARIOS, preview_context
 from .schemas import InspectionPhoto
@@ -26,6 +28,59 @@ class PresellAccess:
     photos: tuple[InspectionPhoto, ...]
     product_name: str
     cover_id: str | None
+
+
+@dataclass(frozen=True)
+class PresellExecutionAccess:
+    run_id: UUID
+    deal_id: str
+    revision_id: str
+    photos: tuple[InspectionPhoto, ...]
+
+
+class _AuthorizationUnavailable(Exception):
+    """Keep permission lookup failures out of the agent's storage retry policy."""
+
+
+@never_cache
+@require_POST
+def advance_presell(request, run_id, *, authorize_execution, load_run, load_original, clock=timezone.now):
+    """Advance one authorized presell attempt using only server-selected evidence."""
+    if not request.user.is_authenticated:
+        return HttpResponseNotFound()
+
+    def current_access():
+        try:
+            return authorize_execution(request.user, run_id)
+        except (KeyError, PermissionError):
+            raise PermissionDenied from None
+        except OSError as error:
+            raise _AuthorizationUnavailable from error
+
+    def load_image(evidence_id):
+        if current_access() != access:
+            raise PermissionDenied
+        return load_original(access, evidence_id)
+
+    try:
+        access = current_access()
+        if not isinstance(access, PresellExecutionAccess) or access.run_id != run_id:
+            return HttpResponseNotFound()
+        run = load_run(access)
+        if run is None:
+            return HttpResponseNotFound()
+        progress = persistence.restore_run(
+            vars(run), run_id=run_id, deal_id=access.deal_id,
+            revision_id=access.revision_id, photos=access.photos,
+        )
+        services.execute_presell_attempt(run, progress, load_image, clock=clock)
+    except services.PresellConflict:
+        return HttpResponse(status=409)
+    except (ObjectDoesNotExist, PermissionDenied, PermissionError, ValueError):
+        return HttpResponseNotFound()
+    except (OperationalError, OSError, _AuthorizationUnavailable):
+        return HttpResponse(status=503)
+    return HttpResponse(status=204)
 
 
 def _saved_context(request, run_id, authorize, load_rows, *, include_cover=False):

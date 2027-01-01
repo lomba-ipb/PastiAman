@@ -16,13 +16,17 @@ from .schemas import PresellProgress
 LEASE_DURATION = timedelta(seconds=60)
 
 
+class PresellConflict(ValueError):
+    """Another attempt advanced the checkpoint or this worker lost its lease."""
+
+
 def _require_current_progress(run: InspectionRunBase, expected: PresellProgress) -> None:
     saved = persistence.restore_run(
         vars(run), run_id=run.pk, deal_id=expected.deal_id,
         revision_id=expected.revision_id, photos=expected.photos,
     )
     if saved != expected:
-        raise ValueError("Inspection progress has changed")
+        raise PresellConflict("Inspection progress has changed")
 
 
 def acquire_presell_lease(
@@ -71,7 +75,7 @@ def save_presell_attempt(
             rows.update(lease_token=F("lease_token"))
         locked = rows.select_for_update().get()
         if locked.lease_token != token:
-            raise ValueError("Inspection lease does not match")
+            raise PresellConflict("Inspection lease does not match")
         _require_current_progress(locked, before)
         locked.status = fields["status"]
         locked.checkpoint = fields["checkpoint"]
@@ -80,7 +84,7 @@ def save_presell_attempt(
         if token is not None:
             # Check expiry at the final write. A lost lease rolls back both writes.
             if not release_presell_lease(locked, token, now=clock()):
-                raise ValueError("Inspection lease expired or replaced")
+                raise PresellConflict("Inspection lease expired or replaced")
             locked.lease_token = locked.lease_expires_at = None
         return saved
 

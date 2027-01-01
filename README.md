@@ -290,6 +290,21 @@ and a simulated clock. SQLite saves take the writer lock before reading
 the checkpoint to avoid competing read-to-write lock upgrades. PostgreSQL
 locking still needs separate verification.
 
+### Authorized presell execution
+
+`POST /inspeksi/<uuid:run_id>/lanjut/` is registered only in tests. It requires
+CSRF protection and a separate `authorize_execution(user, run_id)` grant for
+the seller, current revision and eligible deal state. Return `PresellExecutionAccess`
+or `None`. Django checks the checkpoint from `load_run(access)` against that
+scope and rechecks access before calling `load_original(access, evidence_id)`.
+
+Each POST attempts at most one server-selected photo. A 204 means an attempt
+was recorded or no work was due. Read saved progress for the outcome. Denied
+access returns 404, a stale checkpoint or lost lease returns 409, and temporary
+infrastructure failures return 503. A repeated POST can advance the next photo
+after a successful save. Replay protection is pending.
+Run `python manage.py test apps.inspections.test_execution_access` offline.
+
 ### Saving a presell attempt
 
 After authorizing the run, restore its checkpoint as `before` and execute
