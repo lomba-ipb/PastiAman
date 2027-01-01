@@ -42,7 +42,13 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    unggah semua WebP dari `static/images/landing/` ke folder `landing/` di bucket
    publik `assets`, lalu isi `SUPABASE_URL` dengan URL proyek tanpa garis
    miring di akhir. Gambar publik dapat dimuat tanpa `SUPABASE_SECRET_KEY`.
-   Simpan foto transaksi di bucket privat `evidence`.
+   Simpan foto transaksi di bucket privat `evidence`. Foto profil memakai
+   filesystem lokal jika kredensial S3 kosong. Untuk Supabase, buat bucket
+   privat `profile-photos`, aktifkan S3 di pengaturan Storage, lalu isi
+   `SUPABASE_S3_ENDPOINT_URL`, `SUPABASE_S3_REGION`, `SUPABASE_S3_ACCESS_KEY_ID`,
+   dan `SUPABASE_S3_SECRET_ACCESS_KEY` dari konfigurasi S3 proyek. Simpan
+   kredensial tersebut hanya di environment server atau `.env` lokal; jangan
+   masukkan nilainya ke Git. URL foto dari bucket privat berlaku 5 menit.
 
    Variabel lingkungan server diprioritaskan atas `.env`. Gunakan proyek
    pengembangan untuk lokal dan Preview, serta proyek produksi untuk
