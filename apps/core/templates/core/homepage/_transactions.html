@@ -3,9 +3,6 @@
     <div class="mb-[26px] flex min-h-12 flex-wrap items-center justify-between gap-y-4 max-phone:mb-[18px]">
         <h2 id="transactions-title" class="text-4xl/[44px] font-bold tracking-[-1.25px]
                    max-tablet:text-[26px]/8 max-tablet:tracking-[-.95px]">Transaksi saya</h2>
-        <button disabled class="flex items-center gap-[5px] text-sm font-semibold text-brand tablet:hidden">
-            <img src="{% static 'images/homepage/mobile-history.svg' %}" alt="">Riwayat
-        </button>
         {% if transactions %}
             <div role="group" aria-label="Filter peran" class="flex gap-2.5 max-tablet:w-full max-tablet:gap-2" data-filters hidden>
                 {% for role, label, count in filters %}
