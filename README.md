@@ -380,7 +380,13 @@ each POST the browser refreshes progress before submitting another signed
 checkpoint. Django returns `WAIT` during a lease or retry delay, `READY` when
 eligible and `STOP` on completion or loss of execution access. Reloading the
 page requires a new click. An unchanged ready checkpoint pauses execution.
-**Muat ulang hasil** only reads progress after a temporary error.
+On a 409 conflict the affected tab refreshes progress and stops automatic
+execution. A timeout, disconnect, aborted request or server error pauses
+polling and keeps the last displayed results. A photo might already have
+been saved even if the response was lost. Use **Muat ulang hasil** to read
+the current checkpoint, then explicitly resume if a step is available.
+Reconnecting alone never submits a photo. A 401, 403 or 404 clears the
+inspection and photo preview from the page.
 
 Run `python manage.py test apps.inspections.test_execution_controls` for
 the Django checks. For optional mobile tests, install Playwright in the
