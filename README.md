@@ -500,6 +500,20 @@ Invalid arguments reject the entire report. This helper performs no I/O.
 Run `python manage.py test apps.inspections.test_comparison` for offline checks
 using both generated shoes and mocked observations.
 
+### Two-photo Gemini comparison
+
+Call `apps.inspections.tools.compare_photo_pair(pairing, eligibility, originals)`
+with the same authorized inputs and a server-side mapping of evidence IDs to
+original bytes. The caller must verify access and bind the correct bytes to each
+ID. The tool checks eligibility and local quality before one stateless request.
+The approved original goes first, followed by the delivery original. Only
+approved defects for this view are included, with their original indexes.
+The only allowed call is `record_comparison_observations`. Invalid inputs and
+provider failures do not produce findings or trigger an automatic retry.
+
+Run `python manage.py test apps.inspections.test_comparison_gemini` to verify
+the SDK request and response handling offline with generated photographs.
+
 ### Local inspection preview
 
 With `DEBUG=True`, open <http://127.0.0.1:8000/inspeksi/pratinjau/> and use

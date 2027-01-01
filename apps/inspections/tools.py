@@ -1,4 +1,5 @@
-from collections.abc import Callable, Iterable
+import json
+from collections.abc import Callable, Iterable, Mapping
 
 from django.core.exceptions import PermissionDenied
 from PIL import Image
@@ -176,10 +177,7 @@ _COMPARISON_OUTCOMES = {
 }
 
 
-def record_comparison_observations(
-    pairing: PostsellPairing, eligibility: PairEligibility, arguments: dict,
-) -> ComparisonResult:
-    """Bind one complete region report to the authorized pair without reading either original."""
+def _require_comparable_pair(pairing: PostsellPairing, eligibility: PairEligibility) -> PhotoPair:
     pair = get_photo_pair(pairing, eligibility.pair.angle)
     baseline = eligibility.baseline
     if (
@@ -194,6 +192,40 @@ def record_comparison_observations(
     reason, _ = _assess_view(eligibility.delivery.report, pair.angle)
     if reason:
         raise ValueError("Delivery coverage no longer supports comparison")
+    return pair
+
+
+def compare_photo_pair(
+    pairing: PostsellPairing, eligibility: PairEligibility, originals: Mapping[str, bytes],
+) -> ComparisonResult:
+    """Compare two authorized originals keyed by their immutable evidence IDs."""
+    pair = _require_comparable_pair(pairing, eligibility)
+    before, after = originals.get(pair.presell_id), originals.get(pair.postsell_id)
+    for data in (before, after):
+        if not isinstance(data, bytes):
+            raise ValueError("Both comparison originals are required")
+        measured = check_image_quality(data)
+        if not measured.is_usable or "POSSIBLE_BLUR" in measured.issues:
+            raise ValueError("Unusable comparison original")
+    defects = [
+        defect.model_dump(include={"type", "location", "description", "visibility"}) | {"known_defect_index": i}
+        for i, defect in enumerate(pairing.known_defects)
+        if defect.evidence_id == pair.presell_id and defect.angle == pair.angle
+    ]
+    instruction = prompts.POSTSELL_COMPARISON.format(angle=pair.angle, regions=", ".join(SHOE_REGIONS[pair.angle]))
+    _, arguments = gemini.request_image_pair_function(
+        presell=(before, _photo_mime(before)), postsell=(after, _photo_mime(after)),
+        context=json.dumps(defects, ensure_ascii=False), instruction=instruction,
+        schema=ComparisonReport.model_json_schema(), functions=prompts.COMPARISON_FUNCTIONS,
+    )
+    return record_comparison_observations(pairing, eligibility, arguments)
+
+
+def record_comparison_observations(
+    pairing: PostsellPairing, eligibility: PairEligibility, arguments: dict,
+) -> ComparisonResult:
+    """Bind one complete region report to the authorized pair without reading either original."""
+    pair = _require_comparable_pair(pairing, eligibility)
     try:
         report = ComparisonReport.model_validate(arguments)
     except ValidationError:
@@ -300,13 +332,16 @@ def _request_photo_report[Report: BaseModel](
     return name, report, image_quality
 
 
+def _photo_mime(image_bytes: bytes) -> str:
+    # The quality check has verified the input is a still JPEG or PNG.
+    return "image/jpeg" if image_bytes.startswith(b"\xff\xd8") else "image/png"
+
+
 def _request_checked_photo[Report: BaseModel](
     image_bytes: bytes, instruction: str, report_type: type[Report], functions: dict[str, str],
 ) -> tuple[str, Report]:
-    # The quality check has verified the input is a still JPEG or PNG.
-    mime_type = "image/jpeg" if image_bytes.startswith(b"\xff\xd8") else "image/png"
     name, arguments = gemini.request_image_function(
-        image_bytes, mime_type, instruction, report_type.model_json_schema(), functions,
+        image_bytes, _photo_mime(image_bytes), instruction, report_type.model_json_schema(), functions,
     )
     try:
         return name, report_type.model_validate(arguments)

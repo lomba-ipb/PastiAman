@@ -43,6 +43,25 @@ class InvalidGeminiResponse(GeminiError):
 def request_image_function(
     data: bytes, mime_type: str, instruction: str, schema: dict, functions: dict[str, str],
 ) -> tuple[str, dict]:
+    return _request_function([_image(data, mime_type)], instruction, schema, functions)
+
+
+def request_image_pair_function(
+    *, presell: tuple[bytes, str], postsell: tuple[bytes, str], context: str,
+    instruction: str, schema: dict, functions: dict[str, str],
+) -> tuple[str, dict]:
+    """Keep untrusted observations in the user input, separate from the instructions."""
+    content = [{"type": "text", "text": context}, _image(*presell), _image(*postsell)]
+    return _request_function(content, instruction, schema, functions)
+
+
+def _image(data: bytes, mime_type: str) -> dict:
+    return {"type": "image", "mime_type": mime_type, "data": b64encode(data).decode("ascii")}
+
+
+def _request_function(
+    content: list[dict], instruction: str, schema: dict, functions: dict[str, str],
+) -> tuple[str, dict]:
     """Request a single native call. Django validates arguments and runs the function."""
     key = settings.GEMINI_API_KEY.strip()
     try:
@@ -58,7 +77,7 @@ def request_image_function(
             result = client.interactions.create(
                 model=settings.GEMINI_MODEL,
                 system_instruction=instruction,
-                input=[{"type": "image", "mime_type": mime_type, "data": b64encode(data).decode("ascii")}],
+                input=content,
                 tools=[
                     {"type": "function", "name": name, "description": description, "parameters": schema}
                     for name, description in functions.items()
