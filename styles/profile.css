@@ -31,14 +31,35 @@
     .profile-menu .profile-menu-active { @apply bg-[#eaf2ff] text-brand; }
     .profile-menu-divider { @apply mx-3 my-3 border-t border-[#dbe5f2]; }
     .profile-logout { @apply text-[#ce3443] hover:bg-[#fff2f3]; }
-    .profile-title-row { @apply mb-7; }
+    .profile-title-row { @apply mb-7 flex items-center justify-between gap-4 max-phone:items-start max-phone:flex-col; }
     .profile-title-row h1 { @apply text-[clamp(34px,3vw,58px)]; }
+    .profile-primary-button, .profile-secondary-button {
+        @apply inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl px-6 text-base font-bold transition;
+    }
+    .profile-primary-button { @apply bg-brand text-white shadow-[0_8px_18px_rgba(20,84,236,.2)] hover:bg-[#1048cc]; }
+    .profile-secondary-button { @apply border border-[#b9cbed] bg-white text-brand hover:bg-[#f4f8ff]; }
     .profile-content { @apply min-w-0; }
     .profile-card { @apply mb-7 p-[clamp(24px,2vw,42px)] max-phone:rounded-[20px] max-phone:p-5; }
     .profile-card h2 { @apply mb-7 text-[clamp(23px,1.8vw,34px)]; }
     .profile-details, .profile-contacts { @apply grid grid-cols-2 gap-x-8 gap-y-7 max-phone:grid-cols-1 max-phone:gap-5; }
     .profile-details dt, .profile-contacts dt { @apply mb-1 text-[15px] font-medium text-[#61738f]; }
     .profile-details dd, .profile-contacts dd { @apply m-0 break-words text-lg font-semibold text-ink; }
+    .profile-card-heading { @apply mb-7 flex items-center justify-between gap-4; }
+    .profile-card-heading h2 { @apply mb-0; }
+    .profile-photo-control { @apply cursor-pointer font-semibold text-brand; }
+    .profile-form-grid { @apply grid grid-cols-2 gap-x-6 gap-y-5 max-phone:grid-cols-1; }
+    .profile-field { @apply min-w-0; }
+    .profile-field > label { @apply mb-2 block text-base font-semibold text-ink; }
+    .profile-field input:not([type="file"]) {
+        @apply min-h-[54px] w-full rounded-xl border border-[#c6d4e7] bg-white px-4 text-base text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-[#1454ec]/10 disabled:bg-[#f4f7fb] disabled:text-[#61738f];
+    }
+    .profile-field input[type="file"] { @apply block w-full text-sm text-[#61738f] file:mr-4 file:rounded-xl file:border-0 file:bg-[#eaf2ff] file:px-4 file:py-3 file:font-semibold file:text-brand; }
+    .profile-photo-field { @apply mt-6; }
+    .profile-help { @apply mt-2 text-sm text-[#61738f]; }
+    .profile-error, .profile-form-errors { @apply mt-2 text-sm font-semibold text-[#c62e3d]; }
+    .profile-form-errors ul { @apply m-0 list-none p-0; }
+    .profile-form-actions { @apply flex justify-end gap-3 max-phone:flex-col-reverse; }
+    .profile-form-actions > * { @apply max-phone:w-full; }
     .profile-success { @apply mb-5 rounded-xl bg-[#eaf8f0] px-5 py-3 font-semibold text-[#087748]; }
     .profile-footer { @apply flex items-center justify-center gap-8 border-t border-[#dbe5f2] bg-[#f5f9ff] px-5 py-7 text-sm text-[#61738f] max-phone:flex-wrap max-phone:gap-4; }
 }

@@ -1,11 +1,12 @@
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from .forms import LoginForm, RegisterForm
+from .forms import LoginForm, ProfileAccountForm, ProfileForm, RegisterForm
 from .models import Profile
 
 
@@ -87,3 +88,28 @@ def profile_view(request):
         "accounts/profile.html",
         _profile_context(request.user, profile),
     )
+
+
+@login_required
+def profile_edit_view(request):
+    profile = Profile.objects.filter(user=request.user).first()
+    if profile is None:
+        profile = Profile(user=request.user)
+
+    user_form = ProfileAccountForm(request.POST or None, instance=request.user)
+    profile_form = ProfileForm(
+        request.POST or None,
+        request.FILES or None,
+        instance=profile,
+    )
+
+    if request.method == "POST" and user_form.is_valid() and profile_form.is_valid():
+        with transaction.atomic():
+            user_form.save()
+            profile_form.save()
+        messages.success(request, "Perubahan profil berhasil disimpan.")
+        return redirect("accounts:profile")
+
+    context = _profile_context(request.user, profile)
+    context.update({"user_form": user_form, "profile_form": profile_form})
+    return render(request, "accounts/profile_edit.html", context)

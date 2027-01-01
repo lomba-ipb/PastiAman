@@ -10,32 +10,14 @@
 {% block content %}
 {% include "core/homepage/_nav.html" %}
 <main class="profile-shell">
-    <aside class="profile-sidebar">
-        <div class="profile-cover"></div>
-        {% if profile.photo %}
-            <img class="profile-avatar" src="{{ profile.photo.url }}" alt="Foto {{ display_name }}">
-        {% else %}
-            <img class="profile-avatar" src="{% static 'images/homepage/avatar.webp' %}" alt="">
-        {% endif %}
-        <div class="profile-summary">
-            <h2>{{ display_name }}</h2>
-            <p>Bergabung sejak {{ joined_label }}</p>
-        </div>
-        <nav class="profile-menu" aria-label="Menu akun">
-            <a class="profile-menu-active" href="{% url 'accounts:profile' %}" aria-current="page">
-                <span aria-hidden="true">♙</span> Profil saya
-            </a>
-            <div class="profile-menu-divider"></div>
-            <form method="post" action="{% url 'accounts:logout' %}">
-                {% csrf_token %}
-                <button class="profile-logout" type="submit"><span aria-hidden="true">↪</span> Keluar</button>
-            </form>
-        </nav>
-    </aside>
+    {% include "accounts/_profile_sidebar.html" %}
 
     <section class="profile-content">
         <div class="profile-title-row">
             <h1>Profil saya</h1>
+            <a class="profile-primary-button" href="{% url 'accounts:profile-edit' %}">
+                <span aria-hidden="true">✎</span> Edit profil
+            </a>
         </div>
         {% for message in messages %}
             <p class="profile-success" role="status">{{ message }}</p>

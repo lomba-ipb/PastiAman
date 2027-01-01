@@ -1,6 +1,9 @@
 from django import forms
 from django.contrib.auth import authenticate, get_user_model, password_validation
 from django.contrib.auth.forms import UserCreationForm
+from django.core.exceptions import ValidationError
+
+from .models import Profile
 
 User = get_user_model()
 
@@ -170,3 +173,55 @@ class RegisterForm(UserCreationForm):
         if commit:
             user.save()
         return user
+
+
+class ProfileAccountForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ("first_name", "username", "email")
+        error_messages = {
+            "username": {"unique": "Nama pengguna ini sudah digunakan."},
+        }
+        labels = {
+            "first_name": "Nama lengkap",
+            "username": "Nama pengguna",
+            "email": "Email",
+        }
+        widgets = {
+            "first_name": forms.TextInput(attrs={"autocomplete": "name"}),
+            "username": forms.TextInput(attrs={"autocomplete": "username"}),
+            "email": forms.EmailInput(attrs={"autocomplete": "email"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["first_name"].required = True
+        self.fields["email"].required = True
+        self.fields["email"].disabled = True
+        self.fields["email"].help_text = "Email akun belum dapat diubah."
+
+
+class ProfileForm(forms.ModelForm):
+    class Meta:
+        model = Profile
+        fields = ("domicile", "whatsapp", "instagram", "facebook", "photo")
+        labels = {
+            "domicile": "Domisili",
+            "whatsapp": "WhatsApp",
+            "instagram": "Instagram",
+            "facebook": "Facebook",
+            "photo": "Foto profil",
+        }
+        widgets = {
+            "domicile": forms.TextInput(attrs={"autocomplete": "address-level2"}),
+            "whatsapp": forms.TelInput(attrs={"autocomplete": "tel"}),
+            "instagram": forms.TextInput(attrs={"placeholder": "@namapengguna"}),
+            "facebook": forms.TextInput(attrs={"placeholder": "Nama pengguna Facebook"}),
+            "photo": forms.ClearableFileInput(attrs={"accept": "image/*"}),
+        }
+
+    def clean_photo(self):
+        photo = self.cleaned_data.get("photo")
+        if photo and photo.size > 5 * 1024 * 1024:
+            raise ValidationError("Ukuran foto maksimal 5 MB.")
+        return photo

@@ -1,10 +1,16 @@
+from io import BytesIO
+import tempfile
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import AnonymousUser
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.contrib.messages import get_messages
+from PIL import Image
+
 from .models import Profile
 
 User = get_user_model()
@@ -48,6 +54,7 @@ class ProfilePageTests(TestCase):
             password="PastiAman123!",
         )
         self.profile_url = reverse("accounts:profile")
+        self.edit_url = reverse("accounts:profile-edit")
 
     def test_profile_page_requires_login(self):
         response = self.client.get(self.profile_url)
@@ -75,6 +82,116 @@ class ProfilePageTests(TestCase):
         self.assertContains(response, "Bogor, Jawa Barat")
         self.assertContains(response, "+62 812 3456 7890")
         self.assertContains(response, "@raniputri")
+
+    def test_profile_edit_requires_login(self):
+        response = self.client.get(self.edit_url)
+
+        self.assertRedirects(
+            response,
+            f"{reverse('accounts:login')}?next={self.edit_url}",
+            fetch_redirect_response=False,
+        )
+
+    def test_profile_edit_renders_form_and_keeps_email_read_only(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(self.edit_url)
+
+        self.assertTemplateUsed(response, "accounts/profile_edit.html")
+        self.assertContains(response, "Simpan perubahan")
+        self.assertTrue(response.context["user_form"].fields["email"].disabled)
+
+    def test_profile_edit_saves_user_and_profile_fields(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(self.edit_url, {
+            "first_name": "Rani Putri Baru",
+            "username": "raniputri",
+            "domicile": "Bogor, Jawa Barat",
+            "whatsapp": "+62 812 3456 7890",
+            "instagram": "@raniputri",
+            "facebook": "rani.putri",
+        })
+
+        self.assertRedirects(response, self.profile_url)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Rani Putri Baru")
+        self.assertEqual(self.user.username, "raniputri")
+        self.assertEqual(self.user.email, "rani@example.com")
+        self.assertEqual(self.user.profile.domicile, "Bogor, Jawa Barat")
+        self.assertEqual(self.user.profile.whatsapp, "+62 812 3456 7890")
+        self.assertEqual(self.user.profile.instagram, "@raniputri")
+        self.assertEqual(self.user.profile.facebook, "rani.putri")
+
+    def test_profile_edit_rejects_duplicate_username_without_saving_profile(self):
+        other_user = User.objects.create_user(username="taken")
+        self.client.force_login(self.user)
+
+        response = self.client.post(self.edit_url, {
+            "first_name": "Rani Putri Baru",
+            "username": other_user.username,
+            "domicile": "Jakarta",
+            "whatsapp": "",
+            "instagram": "",
+            "facebook": "",
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Nama pengguna ini sudah digunakan.")
+        self.assertFalse(Profile.objects.filter(user=self.user).exists())
+
+    def test_profile_edit_rejects_invalid_image(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(self.edit_url, {
+            "first_name": "Rani Putri",
+            "username": self.user.username,
+            "domicile": "",
+            "whatsapp": "",
+            "instagram": "",
+            "facebook": "",
+            "photo": SimpleUploadedFile(
+                "avatar.png", b"not an image", content_type="image/png"
+            ),
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("photo", response.context["profile_form"].errors)
+        self.assertFalse(Profile.objects.filter(user=self.user).exists())
+
+    def test_profile_edit_uploads_valid_image_to_configured_storage(self):
+        image_data = BytesIO()
+        Image.new("RGB", (2, 2), color="blue").save(image_data, format="PNG")
+        self.client.force_login(self.user)
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(
+                MEDIA_ROOT=media_root,
+                STORAGES={
+                    "default": {
+                        "BACKEND": "django.core.files.storage.FileSystemStorage",
+                    },
+                    "staticfiles": {
+                        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+                    },
+                },
+            ):
+                response = self.client.post(self.edit_url, {
+                    "first_name": "Rani Putri",
+                    "username": self.user.username,
+                    "domicile": "",
+                    "whatsapp": "",
+                    "instagram": "",
+                    "facebook": "",
+                    "photo": SimpleUploadedFile(
+                        "avatar.png", image_data.getvalue(), content_type="image/png"
+                    ),
+                })
+
+                self.assertRedirects(response, self.profile_url)
+                profile = Profile.objects.get(user=self.user)
+                self.assertTrue(profile.photo.name.startswith("profiles/"))
+                self.assertTrue(profile.photo.storage.exists(profile.photo.name))
 
 
 class LoginLogoutViewTests(TestCase):
