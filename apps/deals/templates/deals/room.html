@@ -20,4 +20,29 @@
     {% if revision.shipping_terms %}<div><h2 class="text-sm">Ketentuan pengiriman</h2><p class="mt-1 text-sm">{{ revision.shipping_terms }}</p></div>{% endif %}
 </section>
 {% endif %}
+{% if can_invite %}
+<section class="deal-card mt-5 space-y-3" aria-labelledby="invite-heading">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h2 id="invite-heading" class="text-base">Undang {{ missing_role_label }}</h2>
+            <p class="mt-0.5 text-sm">Tautan berlaku 24 jam dan hanya dapat dipakai satu kali.</p>
+        </div>
+        <form method="post" action="{% url 'deals:issue_invitation' deal.id %}">
+            {% csrf_token %}
+            <button type="submit" class="deal-btn-primary">
+                {% if active_invite %}Buat tautan baru{% else %}Buat tautan undangan{% endif %}
+            </button>
+        </form>
+    </div>
+    {% if active_invite %}
+        <div class="rounded-xl border border-[#dfe6f0] bg-[#f7faff] p-3.5 space-y-2.5">
+            <p class="break-all font-mono text-xs text-ink" id="invite-link-text">{{ invite_url }}</p>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" class="deal-btn-secondary" onclick="navigator.clipboard.writeText(document.getElementById('invite-link-text').textContent.trim()).then(() => { this.textContent = 'Tautan disalin'; })">Salin tautan</button>
+                <button type="button" class="deal-btn-secondary" onclick="navigator.clipboard.writeText('Halo, yuk cek kondisi {{ revision.item_name|escapejs }} bareng di PastiAman lewat tautan ini: ' + document.getElementById('invite-link-text').textContent.trim()).then(() => { this.textContent = 'Pesan disalin'; })">Salin pesan WA</button>
+            </div>
+        </div>
+    {% endif %}
+</section>
+{% endif %}
 {% endblock %}
