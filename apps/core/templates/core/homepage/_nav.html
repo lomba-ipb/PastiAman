@@ -16,7 +16,7 @@
             </button>
             <span class="h-7 w-px bg-panel max-tablet:hidden"></span>
             <button disabled class="flex items-center gap-2.5 text-[17px]" aria-label="Profil {{ display_name }}">
-                <img class="rounded-full max-tablet:size-9" src="{% static 'images/homepage/avatar.webp' %}" width="40" height="40" alt="">
+                <span class="grid size-10 place-items-center rounded-full bg-brand font-bold text-white max-tablet:size-9">{{ display_name|first|upper }}</span>
                 <span class="max-w-36 truncate max-laptop:max-w-16 max-tablet:hidden">{{ display_name }}</span>
                 <img class="max-tablet:hidden" src="{% static 'images/homepage/chevron-down.svg' %}" alt="">
             </button>
