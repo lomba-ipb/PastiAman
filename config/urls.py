@@ -16,7 +16,7 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
-
+from apps.payments.views import pay
 from apps.core.views import homepage, landing
 from apps.inspections.video import upload_video, video_file, video_status
 from apps.inspections.views import demo
@@ -30,4 +30,5 @@ urlpatterns = [
     path('demo/video/', upload_video, name='upload_video'),
     path('demo/video/status/', video_status, name='video_status'),
     path('demo/video/file/', video_file, name='video_file'),
+    path('payments/', pay, name='pay'),
 ]
