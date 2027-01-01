@@ -94,8 +94,8 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
-to generate all three stylesheets before Vercel runs Django's `collectstatic`.
-For other hosts, run all three Tailwind commands in step 4 before `collectstatic`,
+to generate all four stylesheets before Vercel runs Django's `collectstatic`.
+For other hosts, run all four Tailwind commands in step 4 before `collectstatic`,
 including the login and registration stylesheet:
 
 ```bash

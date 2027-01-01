@@ -106,12 +106,63 @@ class ProfilePageTests(TestCase):
         self.assertContains(response, "Simpan perubahan")
         self.assertTrue(response.context["user_form"].fields["email"].disabled)
 
+    def test_profile_and_password_forms_use_indonesian_required_messages(self):
+        account_form = ProfileAccountForm(
+            data={"first_name": "", "username": ""}, instance=self.user
+        )
+        password_form = ProfilePasswordChangeForm(
+            user=self.user,
+            data={"old_password": "", "new_password1": "", "new_password2": ""},
+        )
+
+        self.assertFalse(account_form.is_valid())
+        self.assertIn("Nama lengkap wajib diisi.", account_form.errors["first_name"])
+        self.assertIn("Nama pengguna wajib diisi.", account_form.errors["username"])
+        self.assertFalse(password_form.is_valid())
+        self.assertIn("Kata sandi saat ini wajib diisi.", password_form.errors["old_password"])
+        self.assertIn("Kata sandi baru wajib diisi.", password_form.errors["new_password1"])
+        self.assertIn("Konfirmasi kata sandi wajib diisi.", password_form.errors["new_password2"])
+
+    def test_password_change_localizes_mismatch_and_weak_password_errors(self):
+        mismatch_form = ProfilePasswordChangeForm(
+            user=self.user,
+            data={
+                "old_password": "PastiAman123!",
+                "new_password1": "PastiAmanBaru123!",
+                "new_password2": "PastiAmanLain123!",
+            },
+        )
+        weak_form = ProfilePasswordChangeForm(
+            user=self.user,
+            data={
+                "old_password": "PastiAman123!",
+                "new_password1": "1234567",
+                "new_password2": "1234567",
+            },
+        )
+
+        self.assertFalse(mismatch_form.is_valid())
+        self.assertIn(
+            "Konfirmasi kata sandi tidak cocok.",
+            mismatch_form.errors["new_password2"],
+        )
+        self.assertFalse(weak_form.is_valid())
+        self.assertIn(
+            "Kata sandi minimal terdiri dari 8 karakter.",
+            weak_form.errors["new_password2"],
+        )
+        self.assertIn(
+            "Kata sandi tidak boleh hanya berisi angka.",
+            weak_form.errors["new_password2"],
+        )
+
     def test_profile_edit_saves_user_and_profile_fields(self):
         self.client.force_login(self.user)
 
         response = self.client.post(self.edit_url, {
             "first_name": "Rani Putri Baru",
             "username": "raniputri",
+            "email": "spoofed@example.com",
             "domicile": "Bogor, Jawa Barat",
             "whatsapp": "+62 812 3456 7890",
             "instagram": "@raniputri",
@@ -163,6 +214,93 @@ class ProfilePageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("photo", response.context["profile_form"].errors)
         self.assertFalse(Profile.objects.filter(user=self.user).exists())
+
+    def test_profile_edit_validates_both_forms_and_keeps_sidebar_values(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(self.edit_url, {
+            "first_name": "",
+            "username": self.user.username,
+            "email": "spoofed@example.com",
+            "domicile": "Tidak disimpan",
+            "photo": SimpleUploadedFile(
+                "avatar.png", b"not an image", content_type="image/png"
+            ),
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("first_name", response.context["user_form"].errors)
+        self.assertIn("photo", response.context["profile_form"].errors)
+        self.assertEqual(response.context["display_name"], "Rani Putri")
+        self.assertEqual(response.context["profile"].domicile, "")
+        self.assertContains(response, 'aria-label="Menu akun Rani Putri"')
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Rani Putri")
+        self.assertEqual(self.user.email, "rani@example.com")
+        self.assertFalse(Profile.objects.filter(user=self.user).exists())
+
+    def test_profile_edit_rejects_oversized_photo(self):
+        image_data = BytesIO()
+        Image.new("RGB", (2, 2), color="green").save(image_data, format="PNG")
+        upload = SimpleUploadedFile(
+            "large.png", image_data.getvalue(), content_type="image/png"
+        )
+        self.client.force_login(self.user)
+
+        with patch.object(
+            UploadedFile,
+            "size",
+            new_callable=PropertyMock,
+            return_value=4 * 1024 * 1024 + 1,
+        ):
+            response = self.client.post(self.edit_url, {
+                "first_name": "Rani Putri",
+                "username": self.user.username,
+                "domicile": "",
+                "whatsapp": "",
+                "instagram": "",
+                "facebook": "",
+                "photo": upload,
+            })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ukuran foto maksimal 4 MB.")
+
+    def test_profile_edit_existing_photo_does_not_read_file_size(self):
+        self.client.force_login(self.user)
+        profile = Profile.objects.create(
+            user=self.user,
+            photo="profiles/missing.png",
+            domicile="Bogor",
+        )
+
+        with override_settings(
+            STORAGES={
+                "default": {
+                    "BACKEND": "django.core.files.storage.FileSystemStorage",
+                },
+                "staticfiles": {
+                    "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+                },
+            }
+        ):
+            with patch(
+                "django.core.files.storage.FileSystemStorage.size",
+                side_effect=OSError("HeadObject should not be called"),
+            ):
+                response = self.client.post(self.edit_url, {
+                    "first_name": "Rani Putri Diperbarui",
+                    "username": self.user.username,
+                    "domicile": "Depok",
+                    "whatsapp": "",
+                    "instagram": "",
+                    "facebook": "",
+                })
+
+        self.assertRedirects(response, self.profile_url)
+        profile.refresh_from_db()
+        self.assertEqual(profile.photo.name, "profiles/missing.png")
+        self.assertEqual(profile.domicile, "Depok")
 
     def test_profile_edit_uploads_valid_image_to_configured_storage(self):
         image_data = BytesIO()

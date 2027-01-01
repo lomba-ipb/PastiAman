@@ -51,7 +51,7 @@
     .profile-form-grid { @apply grid grid-cols-2 gap-x-6 gap-y-5 max-phone:grid-cols-1; }
     .profile-field { @apply min-w-0; }
     .profile-field > label { @apply mb-2 block text-base font-semibold text-ink; }
-    .profile-field input:not([type="file"]) {
+    .profile-field input:not([type="file"]):not([type="checkbox"]) {
         @apply min-h-[54px] w-full rounded-xl border border-[#c6d4e7] bg-white px-4 text-base text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-[#1454ec]/10 disabled:bg-[#f4f7fb] disabled:text-[#61738f];
     }
     .profile-field input[type="file"] { @apply block w-full text-sm text-[#61738f] file:mr-4 file:rounded-xl file:border-0 file:bg-[#eaf2ff] file:px-4 file:py-3 file:font-semibold file:text-brand; }
@@ -66,7 +66,7 @@
     .settings-toggle-copy { @apply grid gap-1; }
     .settings-toggle-title { @apply font-semibold text-ink; }
     .settings-toggle-description { @apply text-sm text-[#61738f]; }
-    .settings-toggle-row input[type="checkbox"] { @apply relative mt-1 size-7 shrink-0 cursor-pointer appearance-none rounded-full bg-[#a6b8d2] transition before:absolute before:left-1 before:top-1 before:size-5 before:rounded-full before:bg-white before:transition checked:bg-brand checked:before:translate-x-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand; }
+    .settings-toggle-row input[type="checkbox"] { @apply relative mt-1 h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-[#a6b8d2] transition before:absolute before:left-1 before:top-1 before:size-5 before:rounded-full before:bg-white before:transition checked:bg-brand checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand; }
     .settings-save { @apply mt-5; }
     .settings-password-form { @apply grid gap-5; }
     .settings-password-form ul { @apply ml-4 list-disc text-sm text-[#61738f]; }

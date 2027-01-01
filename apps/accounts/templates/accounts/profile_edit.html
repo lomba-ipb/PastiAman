@@ -48,7 +48,7 @@
                 </div>
                 <div class="profile-field profile-photo-field">
                     <label for="id_photo">Foto profil</label>
-                    {% if profile.photo %}<p class="profile-help">Foto saat ini: {{ profile.photo.name }}</p>{% endif %}
+                    {% if profile.photo %}<p class="profile-help">Foto profil sudah ada. Pilih foto baru untuk menggantinya.</p>{% endif %}
                     {{ profile_form.photo }}
                     {% for error in profile_form.photo.errors %}<p class="profile-error">{{ error }}</p>{% endfor %}
                     <p class="profile-help">Format gambar yang didukung, maksimal 5 MB.</p>

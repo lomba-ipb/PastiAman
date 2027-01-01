@@ -1,5 +1,5 @@
 from django.contrib import messages
-from django.contrib.auth import login, logout, update_session_auth_hash
+from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import HttpResponseRedirect
@@ -16,6 +16,8 @@ from .forms import (
 )
 from .models import Profile
 from .services import send_login_notification
+
+User = get_user_model()
 
 
 def _login_redirect(request):
@@ -101,53 +103,83 @@ def profile_view(request):
 
 @login_required
 def profile_edit_view(request):
-    profile = Profile.objects.filter(user=request.user).first()
-    if profile is None:
-        profile = Profile(user=request.user)
-
-    user_form = ProfileAccountForm(request.POST or None, instance=request.user)
-    profile_form = ProfileForm(
-        request.POST or None,
-        request.FILES or None,
-        instance=profile,
-    )
-
-    if request.method == "POST" and user_form.is_valid() and profile_form.is_valid():
+    if request.method == "POST":
         with transaction.atomic():
-            user_form.save()
-            profile_form.save()
-        messages.success(request, "Perubahan profil berhasil disimpan.")
-        return redirect("accounts:profile")
+            profile, profile_created = Profile.objects.get_or_create(
+                user=request.user
+            )
+            user_instance = User.objects.get(pk=request.user.pk)
+            user_form = ProfileAccountForm(request.POST, instance=user_instance)
+            profile_form = ProfileForm(
+                request.POST,
+                request.FILES,
+                instance=profile,
+            )
 
-    context = _profile_context(request.user, profile)
+            user_valid = user_form.is_valid()
+            profile_valid = profile_form.is_valid()
+            if user_valid and profile_valid:
+                user_form.save()
+                profile_form.save()
+                messages.success(request, "Perubahan profil berhasil disimpan.")
+                return redirect("accounts:profile")
+
+            if profile_created:
+                profile.delete()
+                display_profile = Profile(user=request.user)
+            else:
+                display_profile = Profile.objects.get(pk=profile.pk)
+    else:
+        display_profile = Profile.objects.filter(user=request.user).first()
+        if display_profile is None:
+            display_profile = Profile(user=request.user)
+        user_form = ProfileAccountForm(instance=request.user)
+        profile_form = ProfileForm(instance=display_profile)
+
+    context = _profile_context(request.user, display_profile)
     context.update({"user_form": user_form, "profile_form": profile_form})
     return render(request, "accounts/profile_edit.html", context)
 
 
 @login_required
 def profile_settings_view(request):
-    profile = Profile.objects.filter(user=request.user).first()
-    if profile is None:
-        profile = Profile(user=request.user)
+    if request.method == "POST":
+        with transaction.atomic():
+            profile, profile_created = Profile.objects.get_or_create(
+                user=request.user
+            )
+            display_profile = Profile.objects.get(pk=profile.pk)
+            notification_form = NotificationPreferencesForm(instance=profile)
+            password_form = ProfilePasswordChangeForm(user=request.user)
 
-    notification_form = NotificationPreferencesForm(instance=profile)
-    password_form = ProfilePasswordChangeForm(user=request.user)
+            if request.POST.get("action") == "notifications":
+                notification_form = NotificationPreferencesForm(
+                    request.POST, instance=profile
+                )
+                if notification_form.is_valid():
+                    notification_form.save()
+                    messages.success(request, "Pengaturan notifikasi berhasil disimpan.")
+                    return redirect("accounts:profile-settings")
+            elif request.POST.get("action") == "password":
+                password_form = ProfilePasswordChangeForm(
+                    user=request.user, data=request.POST
+                )
+                if password_form.is_valid():
+                    user = password_form.save()
+                    update_session_auth_hash(request, user)
+                    messages.success(request, "Kata sandi berhasil diperbarui.")
+                    return redirect("accounts:profile-settings")
+            if profile_created:
+                profile.delete()
+                display_profile = Profile(user=request.user)
+    else:
+        display_profile = Profile.objects.filter(user=request.user).first()
+        if display_profile is None:
+            display_profile = Profile(user=request.user)
+        notification_form = NotificationPreferencesForm(instance=display_profile)
+        password_form = ProfilePasswordChangeForm(user=request.user)
 
-    if request.method == "POST" and request.POST.get("action") == "notifications":
-        notification_form = NotificationPreferencesForm(request.POST, instance=profile)
-        if notification_form.is_valid():
-            notification_form.save()
-            messages.success(request, "Pengaturan notifikasi berhasil disimpan.")
-            return redirect("accounts:profile-settings")
-    elif request.method == "POST" and request.POST.get("action") == "password":
-        password_form = ProfilePasswordChangeForm(user=request.user, data=request.POST)
-        if password_form.is_valid():
-            user = password_form.save()
-            update_session_auth_hash(request, user)
-            messages.success(request, "Kata sandi berhasil diperbarui.")
-            return redirect("accounts:profile-settings")
-
-    context = _profile_context(request.user, profile)
+    context = _profile_context(request.user, display_profile)
     context.update({
         "active_page": "settings",
         "notification_form": notification_form,

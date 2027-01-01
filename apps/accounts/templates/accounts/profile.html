@@ -16,7 +16,7 @@
         <div class="profile-title-row">
             <h1>Profil saya</h1>
             <a class="profile-primary-button" href="{% url 'accounts:profile-edit' %}">
-                <span aria-hidden="true">✎</span> Edit profil
+                <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 4 4 4M4 20l4-.8L19.5 7.7a2.1 2.1 0 0 0-3-3L5 16.2 4 20Z"/></svg> Edit profil
             </a>
         </div>
         {% for message in messages %}
