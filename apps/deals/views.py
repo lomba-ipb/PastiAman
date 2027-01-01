@@ -2,16 +2,47 @@ from urllib.parse import urlparse
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseForbidden
+from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from apps.deals.forms import DealDraftForm
-from apps.deals.models import Deal, DealInvitation, DealRole
+from apps.deals.forms import (
+    DealAnswerForm,
+    DealDraftForm,
+    DealQuestionForm,
+    DealRevisionForm,
+)
+from apps.deals.models import (
+    ConditionRevision,
+    Deal,
+    DealInvitation,
+    DealQuestion,
+    DealRole,
+)
 from apps.deals.permissions import DealError, DealPermissionError, require_participant
-from apps.deals.services import INVITABLE_STATUSES, accept_invitation, create_deal, issue_invitation
+from apps.deals.services import (
+    INVITABLE_STATUSES,
+    accept_invitation,
+    answer_question,
+    approve_revision,
+    ask_question,
+    cancel_deal,
+    confirm_item_matches,
+    create_deal,
+    create_revision,
+    issue_invitation,
+    mark_delivered,
+    mark_shipped,
+)
+
+TRANSITION_ACTIONS = {
+    "ship": (mark_shipped, "Pengiriman berhasil dicatat."),
+    "deliver": (mark_delivered, "Penerimaan paket berhasil dicatat."),
+    "complete": (confirm_item_matches, "Transaksi selesai. Barang dinyatakan sesuai."),
+    "cancel": (cancel_deal, "Transaksi berhasil dibatalkan."),
+}
 
 def _display_name(user):
     if not user or not user.is_authenticated:
@@ -200,3 +231,146 @@ def invite_detail(request, token):
         },
         status=status_code,
     )
+
+@login_required
+@require_POST
+def deal_create_revision(request, deal_id):
+    deal = get_object_or_404(Deal, pk=deal_id)
+    try:
+        require_participant(deal, request.user)
+        form = DealRevisionForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, "Periksa kembali detail kondisi barang.")
+            return redirect("deals:detail", deal_id=deal.id)
+        revision = create_revision(deal=deal, actor=request.user, **form.cleaned_data)
+    except DealPermissionError as exc:
+        return HttpResponseForbidden(str(exc))
+    except DealError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            f"Versi {revision.version} berhasil disimpan. Kedua pihak perlu menyetujui ulang.",
+        )
+    return redirect("deals:detail", deal_id=deal.id)
+
+@login_required
+@require_POST
+def deal_ask_question(request, deal_id):
+    deal = get_object_or_404(Deal, pk=deal_id)
+    try:
+        require_participant(deal, request.user)
+    except DealPermissionError as exc:
+        return HttpResponseForbidden(str(exc))
+
+    revision_id = request.POST.get("revision_id")
+    revision = (
+        get_object_or_404(ConditionRevision, pk=revision_id, deal=deal)
+        if revision_id
+        else deal.latest_revision
+    )
+    form = DealQuestionForm(request.POST)
+    if not revision or not form.is_valid():
+        messages.error(request, "Isi pertanyaan tidak boleh kosong.")
+        return redirect("deals:detail", deal_id=deal.id)
+
+    try:
+        ask_question(
+            deal=deal,
+            revision=revision,
+            actor=request.user,
+            **form.cleaned_data,
+        )
+    except DealError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Pertanyaan berhasil dikirim.")
+    return redirect("deals:detail", deal_id=deal.id)
+
+@login_required
+@require_POST
+def deal_answer_question(request, deal_id, question_id):
+    deal = get_object_or_404(Deal, pk=deal_id)
+    try:
+        require_participant(deal, request.user)
+    except DealPermissionError as exc:
+        return HttpResponseForbidden(str(exc))
+
+    question = get_object_or_404(DealQuestion, pk=question_id, deal=deal)
+    form = DealAnswerForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Isi jawaban tidak boleh kosong.")
+        return redirect("deals:detail", deal_id=deal.id)
+
+    new_revision_data = None
+    if request.POST.get("with_revision") == "1":
+        rev_form = DealRevisionForm(request.POST)
+        if not rev_form.is_valid():
+            messages.error(request, "Periksa kembali data revisi baru.")
+            return redirect("deals:detail", deal_id=deal.id)
+        new_revision_data = rev_form.cleaned_data
+
+    try:
+        answer_question(
+            question=question,
+            actor=request.user,
+            answer_text=form.cleaned_data["answer_text"],
+            new_revision_data=new_revision_data,
+        )
+    except DealPermissionError as exc:
+        return HttpResponseForbidden(str(exc))
+    except DealError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Jawaban berhasil dikirim.")
+    return redirect("deals:detail", deal_id=deal.id)
+
+@login_required
+@require_POST
+def deal_approve_revision(request, deal_id):
+    deal = get_object_or_404(Deal, pk=deal_id)
+    try:
+        require_participant(deal, request.user)
+    except DealPermissionError as exc:
+        return HttpResponseForbidden(str(exc))
+
+    revision_id = request.POST.get("revision_id")
+    revision = (
+        get_object_or_404(ConditionRevision, pk=revision_id, deal=deal)
+        if revision_id
+        else deal.latest_revision
+    )
+    if not revision:
+        messages.error(request, "Belum ada versi kondisi untuk disetujui.")
+        return redirect("deals:detail", deal_id=deal.id)
+
+    acknowledged = request.POST.get("acknowledged_limitations") in {"on", "true", "1"}
+    try:
+        approve_revision(
+            deal=deal,
+            revision=revision,
+            actor=request.user,
+            acknowledged_limitations=acknowledged,
+        )
+    except DealError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Persetujuan untuk Versi {revision.version} tercatat.")
+    return redirect("deals:detail", deal_id=deal.id)
+
+@login_required
+@require_POST
+def deal_transition(request, deal_id, action):
+    if action not in TRANSITION_ACTIONS:
+        raise Http404("Aksi transaksi tidak dikenal.")
+    deal = get_object_or_404(Deal, pk=deal_id)
+    service_fn, success_msg = TRANSITION_ACTIONS[action]
+    try:
+        service_fn(deal=deal, actor=request.user)
+    except DealPermissionError as exc:
+        return HttpResponseForbidden(str(exc))
+    except DealError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, success_msg)
+    return redirect("deals:detail", deal_id=deal.id)
