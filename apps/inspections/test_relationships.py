@@ -143,6 +143,8 @@ class InspectionRelationshipTests(InspectionDatabaseCase):
         self.inspect(self.run, self.now + timedelta(seconds=89))
         self.assertEqual(self.run.updated_at, updated_at)
         self.assertEqual(self.Step.objects.count(), 1)
+        token = services.acquire_presell_lease(self.run, pending, now=pending.retry.retry_at)
+        self.assertTrue(services.release_presell_lease(self.run, token, now=pending.retry.retry_at))
         done = self.inspect(self.run, pending.retry.retry_at)
         rows = self.Step.objects.filter(run=self.run, evidence=self.original).order_by("sequence").values()
         failed, recovered = [persistence.restore_step(row, run_id=self.run.pk, progress=done) for row in rows]

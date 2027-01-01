@@ -12,7 +12,7 @@ from django.urls import Resolver404, include, path, resolve
 from integrations import storage
 from integrations.gemini import GeminiConfigurationError, GeminiUnavailable
 
-from . import agent, persistence, views
+from . import agent, persistence, services, views
 from .test_agent import ANGLES, DETAIL, SCRATCH, guided, view
 from .test_persistence import InspectionDatabaseCase
 from .test_quality import DAMAGED_SHOE, INTACT_SHOE
@@ -148,6 +148,14 @@ class SavedAccessTests(InspectionDatabaseCase):
         for response in (page, fragment):
             for text in ("simulasi", "photo-front", "inspect_photo_view", "Garis tipis", "pratinjau"):
                 self.assertNotContains(response, text)
+
+    def test_reading_results_does_not_expose_or_release_a_lease(self):
+        self.client.force_login(self.buyer)
+        token = services.acquire_presell_lease(self.run, self.before, now=self.clock)
+        for response in (self.client.get(self.page), self.client.get(self.progress, HTTP_HX_REQUEST="true")):
+            self.assertNotContains(response, str(token))
+            self.assertNotContains(response, token.hex)
+        self.assertTrue(services.release_presell_lease(self.run, token, now=self.clock))
 
     def test_polling_continues_during_retry_and_stops_at_each_ending(self):
         self.client.force_login(self.seller)

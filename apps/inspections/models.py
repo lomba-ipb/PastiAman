@@ -14,6 +14,8 @@ class InspectionRunBase(models.Model):
     status = models.CharField(max_length=32)
     schema_version = models.PositiveIntegerField()
     checkpoint = models.JSONField()
+    lease_token = models.UUIDField(null=True, editable=False)
+    lease_expires_at = models.DateTimeField(null=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -27,6 +29,13 @@ class InspectionRunBase(models.Model):
             models.CheckConstraint(
                 condition=models.Q(schema_version__gte=1),
                 name="%(app_label)s_%(class)s_positive_version",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(lease_token__isnull=True, lease_expires_at__isnull=True)
+                    | models.Q(lease_token__isnull=False, lease_expires_at__isnull=False)
+                ),
+                name="%(app_label)s_%(class)s_lease_pair",
             ),
         ]
 

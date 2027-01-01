@@ -1,10 +1,54 @@
 """Database writes for authorized inspection runs."""
 
-from django.db import transaction
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
 
-from . import persistence
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from . import agent, persistence
 from .models import InspectionRunBase, InspectionStepBase
 from .schemas import PresellProgress
+
+LEASE_DURATION = timedelta(seconds=60)
+
+
+def _require_current_progress(run: InspectionRunBase, expected: PresellProgress) -> None:
+    saved = persistence.restore_run(
+        vars(run), run_id=run.pk, deal_id=expected.deal_id,
+        revision_id=expected.revision_id, photos=expected.photos,
+    )
+    if saved != expected:
+        raise ValueError("Inspection progress has changed")
+
+
+def acquire_presell_lease(
+    run: InspectionRunBase, progress: PresellProgress, *, now: datetime | None = None,
+) -> UUID | None:
+    """Reserve one authorized run for the next attempt."""
+    now = now or timezone.now()
+    if not agent.can_resume_presell_inspection(progress, now):
+        return None
+    token = uuid4()
+    available = Q(lease_token__isnull=True) | Q(lease_expires_at__lte=now)
+    rows = type(run).objects.filter(pk=run.pk)
+    with transaction.atomic():
+        # Claim in one conditional write. A stale checkpoint rolls back the claim.
+        if not rows.filter(available).update(lease_token=token, lease_expires_at=now + LEASE_DURATION):
+            return None
+        _require_current_progress(rows.get(), progress)
+    return token
+
+
+def release_presell_lease(run: InspectionRunBase, token: UUID, *, now: datetime | None = None) -> bool:
+    """Clear only the caller's unexpired lease."""
+    now = now or timezone.now()
+    if timezone.is_naive(now):
+        raise ValueError("An aware inspection time is required")
+    return bool(type(run).objects.filter(
+        pk=run.pk, lease_token=token, lease_expires_at__gt=now,
+    ).update(lease_token=None, lease_expires_at=None))
 
 
 def save_presell_attempt(
@@ -18,12 +62,9 @@ def save_presell_attempt(
     fields = persistence.run_fields(after)
     with transaction.atomic():
         locked = type(run).objects.select_for_update().get(pk=run.pk)
-        saved = persistence.restore_run(
-            vars(locked), run_id=run.pk, deal_id=before.deal_id,
-            revision_id=before.revision_id, photos=before.photos,
-        )
-        if saved != before:
-            raise ValueError("Inspection progress has changed")
+        if locked.lease_token is not None:
+            raise ValueError("Cannot save a reserved inspection without its lease")
+        _require_current_progress(locked, before)
         locked.status = fields["status"]
         locked.checkpoint = fields["checkpoint"]
         locked.save(update_fields=["status", "checkpoint", "updated_at"])

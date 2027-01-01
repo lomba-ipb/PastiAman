@@ -256,6 +256,20 @@ returned by Django against those strings. The test fixture derives the allowed
 photos from the revision and rejects cross-deal links. It uses both generated
 shoe photos, mocked inspection results and a simulated retry clock.
 
+### Reserving a presell attempt
+
+After authorization, pass the run and its restored checkpoint to
+`apps.inspections.services.acquire_presell_lease(run, progress)`. It returns a
+server-only UUID for 60 seconds or `None` when the run is busy, waiting for a
+retry or has no work. A stale or invalid checkpoint rolls back the claim.
+At expiry another request can claim the run with a new token. Only
+`release_presell_lease(run, token)` with the current unexpired token can
+clear the reservation. These operations leave progress and activity unchanged.
+
+The existing save service rejects runs with a lease token. Executing and
+saving an attempt under a lease is still pending. Run
+`python manage.py test apps.inspections.test_leases` for simulated-clock tests.
+
 ### Saving a presell attempt
 
 After authorizing the run, restore its checkpoint as `before` and execute

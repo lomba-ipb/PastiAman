@@ -244,23 +244,28 @@ def _next_retry(
     )
 
 
+def can_resume_presell_inspection(progress: PresellProgress, now: datetime) -> bool:
+    """Use the same eligibility rules when reserving and executing an attempt."""
+    if timezone.is_naive(now):
+        raise ValueError("An aware inspection time is required")
+    plan = plan_presell_progress(progress)
+    if progress.retry:
+        return now >= progress.retry.retry_at
+    return plan.next_action in ("INSPECT_VIEW", "INSPECT_CLOSEUP")
+
+
 def resume_presell_inspection(
     progress: PresellProgress, load_image: Callable[[str], bytes], *, now: datetime | None = None,
 ) -> PresellProgress:
     """Advance one authorized checkpoint without sleeping or repeating completed work."""
-    plan = plan_presell_progress(progress)
     start = now or timezone.now()
-    if timezone.is_naive(start):
-        raise ValueError("An aware inspection time is required")
+    if not can_resume_presell_inspection(progress, start):
+        return progress
     photos, results = progress.photos, progress.results
     if progress.retry:
-        if start < progress.retry.retry_at:
-            return progress
         # New evidence may precede the retry in capture order.
         photos = tuple(p for p in photos if p.evidence_id == progress.retry.evidence_id)
         results = {}
-    elif plan.next_action not in ("INSPECT_VIEW", "INSPECT_CLOSEUP"):
-        return progress
     run = execute_presell_step(progress.category, photos, results, load_image, now=start)
     steps = (*progress.steps, run.step)
     result = run.results[run.step.evidence_id]
