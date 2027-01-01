@@ -30,11 +30,44 @@ if (photoError) {
     updatePhoto();
 }
 
+// Only a seller's form submission starts a run. Keep that intent on this page.
+let automatic = false;
+let submittedToken = null;
+
+function stopExecution() {
+    automatic = false;
+    submittedToken = null;
+}
+
+window.addEventListener("pagehide", stopExecution);
+refresh.addEventListener("submit", () => { automatic = true; }, true);
+
 refresh.addEventListener("htmx:beforeRequest", (event) => {
     if (event.detail.requestConfig.verb !== "post") return;
+    submittedToken = event.detail.elt.elements.execution_token.value;
     const button = refresh.querySelector("#advance");
     button.disabled = true;
-    button.textContent = "Memeriksa foto…";
+    button.textContent = document.querySelector("#guidance").dataset.action === "RETRY_PENDING"
+        ? "Mencoba kembali…" : "Memeriksa foto berikutnya…";
+    document.querySelector("#guidance p").textContent = "Harap tetap buka halaman ini selama pemeriksaan.";
+});
+
+// Wait until HTMX has installed the new form and all out-of-band updates.
+refresh.addEventListener("htmx:afterSettle", (event) => {
+    if (!automatic || event.target !== refresh) return;
+    const state = refresh.querySelector("#updates").dataset.execution;
+    if (state === "WAIT") {
+        // An expired lease can make the same checkpoint eligible again.
+        submittedToken = null;
+        return;
+    }
+    const form = refresh.querySelector("form[hx-post]");
+    if (form?.querySelector("#advance").disabled) return;
+    if (state !== "READY" || !form || form.elements.execution_token.value === submittedToken) {
+        stopExecution();
+        return;
+    }
+    form.requestSubmit();
 });
 
 refresh.addEventListener("htmx:afterRequest", (event) => {
@@ -46,6 +79,7 @@ refresh.addEventListener("htmx:afterRequest", (event) => {
         return;
     }
     if (successful) return;
+    stopExecution();
     if ([401, 403, 404].includes(xhr.status)) {
         const notice = document.createElement("p");
         notice.setAttribute("role", "alert");
@@ -57,6 +91,7 @@ refresh.addEventListener("htmx:afterRequest", (event) => {
     const message = refresh.querySelector("p");
     message.textContent = "Pembaruan gagal. Hasil terakhir tetap ditampilkan.";
     message.className = "mb-2 text-red-700";
+    document.querySelector("#guidance p").textContent = "Pilih Muat ulang hasil untuk melihat perkembangan terbaru.";
     refresh.querySelector("form")?.remove();
     reload.hidden = false;
 });

@@ -1,6 +1,6 @@
 <div id="refresh" aria-live="polite" tabindex="-1" hx-target="#refresh" hx-select="#updates"
      hx-select-oob="#status,#totals,#guidance,#views,#event-count,#events" hx-request='{"timeout":10000}'>
-    <div id="updates">
+    <div id="updates" data-execution="{{ execution_state|default:'STOP' }}">
         {% if refresh_url %}
         <div class="mx-4 mb-4 text-sm tablet:mx-6 tablet:mb-6">
             <p class="flex items-center gap-2 text-copy">

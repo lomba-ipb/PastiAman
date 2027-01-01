@@ -104,6 +104,9 @@ def advance_presell(request, run_id, *, authorize_execution, load_run, load_orig
     return HttpResponse(status=204)
 
 
+_ACTIVE_STATUSES = {"PENDING", "IN_PROGRESS", "RETRY_PENDING"}
+
+
 def _saved_context(request, run_id, authorize, load_rows, *, include_cover=False,
                    authorize_execution=None, clock=timezone.now):
     if not request.user.is_authenticated:
@@ -122,7 +125,8 @@ def _saved_context(request, run_id, authorize, load_rows, *, include_cover=False
         )
     except (ObjectDoesNotExist, PermissionDenied, ValueError):
         return None
-    if authorize_execution is not None and "lease_expires_at" in row:
+    if (authorize_execution is not None and "lease_expires_at" in row
+            and context["timeline"]["status"] in _ACTIVE_STATUSES):
         context.update(_execution_control(
             request.user, access, progress, row["lease_expires_at"], authorize_execution, clock(),
         ))
@@ -150,15 +154,16 @@ def saved_photo(request, run_id, *, authorize, load_rows, sign, clock=timezone.n
 
 
 def _execution_control(user, access, progress, lease_expiry, authorize_execution, now):
-    if (lease_expiry and lease_expiry > now) or not agent.can_resume_presell_inspection(progress, now):
-        return {}
     try:
         grant = authorize_execution(user, access.run_id)
     except (ObjectDoesNotExist, PermissionDenied, KeyError, ValueError, OSError, OperationalError):
         return {}
     if grant != PresellExecutionAccess(access.run_id, access.deal_id, access.revision_id, access.photos):
         return {}
+    if (lease_expiry and lease_expiry > now) or not agent.can_resume_presell_inspection(progress, now):
+        return {"execution_state": "WAIT"}
     return {
+        "execution_state": "READY",
         "execution_url": reverse("advance-presell", args=[access.run_id]),
         "execution_token": presell_execution_token(user, access.run_id, progress),
     }
@@ -176,7 +181,7 @@ def saved_result(request, run_id, *, authorize, load_rows, fragment=False,
         return HttpResponseNotFound()
     _, context = saved
     context["saved"] = True
-    if context["timeline"]["status"] in {"PENDING", "IN_PROGRESS", "RETRY_PENDING"}:
+    if context["timeline"]["status"] in _ACTIVE_STATUSES:
         context["refresh_url"] = reverse("saved-progress", args=[run_id])
     template = "inspections/index.html#snapshot" if fragment else "inspections/index.html"
     return render(request, template, context)

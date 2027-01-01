@@ -14,7 +14,7 @@ from .test_execution_access import ExecutionEndpointCase
 from .test_summary import checkpoint
 
 
-class ExecutionControlTests(ExecutionEndpointCase):
+class ExecutionControlCase(ExecutionEndpointCase):
     def setUp(self):
         super().setUp()
         self.page = f"/inspeksi/{self.run.pk}/"
@@ -37,7 +37,15 @@ class ExecutionControlTests(ExecutionEndpointCase):
     def rows(self, access):
         return self.Run.objects.values().get(pk=access.run_id), self.Step.objects.filter(run_id=access.run_id).values()
 
+    def set_views(self, angles):
+        before = checkpoint(map(guided, angles))
+        self.access = replace(self.access, photos=before.photos)
+        self.Run.objects.filter(pk=self.run.pk).update(**persistence.run_fields(before))
+
+
+class ExecutionControlTests(ExecutionControlCase):
     def form(self, response, label):
+        self.assertContains(response, 'data-execution="READY"', count=1)
         self.assertContains(response, label)
         self.assertContains(response, f'hx-post="{self.url}"', count=1)
         self.assertContains(response, 'id="advance" type="submit"', count=1)
@@ -48,15 +56,13 @@ class ExecutionControlTests(ExecutionEndpointCase):
         self.assertEqual(set(fields), {"csrfmiddlewaretoken", "execution_token"})
         return fields
 
-    def assert_read_only(self, response):
-        self.assertEqual(response.status_code, 200)
+    def assert_read_only(self, response, state="STOP"):
+        self.assertContains(response, f'data-execution="{state}"', count=1)
         for value in ("hx-post", "execution_token", self.url):
             self.assertNotContains(response, value)
 
     def test_manual_posts_refresh_coverage_history_and_token_one_photo_at_a_time(self):
-        before = checkpoint([guided("right"), guided("sole")])
-        self.access = replace(self.access, photos=before.photos)
-        self.Run.objects.filter(pk=self.run.pk).update(**persistence.run_fields(before))
+        self.set_views(["right", "sole"])
         self.inspect.side_effect = [view("right", defects=[SCRATCH]), view("sole")]
         page = self.client.get(self.page)
         first = self.form(page, "Mulai pemeriksaan")
@@ -106,19 +112,29 @@ class ExecutionControlTests(ExecutionEndpointCase):
     def test_lease_hides_controls_until_expiry_without_exposing_owner(self):
         token = services.acquire_presell_lease(self.run, self.initial, now=self.now)
         page = self.client.get(self.page)
-        self.assert_read_only(page)
+        self.assert_read_only(page, "WAIT")
         self.assertNotContains(page, str(token))
         self.assertContains(page, self.progress)
         self.now += timedelta(seconds=60)
         self.form(self.client.get(self.progress), "Mulai pemeriksaan")
         self.assertFalse(self.Step.objects.exists())
 
+    def test_wait_is_only_for_the_current_seller(self):
+        services.acquire_presell_lease(self.run, self.initial, now=self.now)
+        self.assert_read_only(self.client.get(self.progress), "WAIT")
+        self.eligible = False
+        self.assert_read_only(self.client.get(self.progress))
+        self.client.force_login(self.buyer)
+        self.assert_read_only(self.client.get(self.progress))
+        self.inspect.assert_not_called()
+        self.storage.assert_not_called()
+
     def test_retry_button_only_at_deadline_then_stop_on_failure(self):
         self.inspect.side_effect = [GeminiUnavailable("offline", 90), GeminiConfigurationError("private")]
         self.post(204)
         self.now += timedelta(seconds=89)
         waiting = self.client.get(self.progress)
-        self.assert_read_only(waiting)
+        self.assert_read_only(waiting, "WAIT")
         self.assertContains(waiting, "Menunggu percobaan ulang")
         self.assertContains(waiting, self.progress)
         self.now += timedelta(seconds=1)

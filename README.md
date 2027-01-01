@@ -372,13 +372,24 @@ or `None`. Only then may `load_rows(access)` read that run and its steps.
 Active pages refresh every three seconds without advancing the inspection.
 Denied access clears the results on the next refresh. Terminal pages stop polling.
 
-To enable manual steps in tests, pass `authorize_execution` to both saved
+To enable execution in tests, pass `authorize_execution` to both saved
 views and include `lease_expires_at` in the run row. Only a seller with a
 matching execution grant sees the form when a step is due and the lease
-is free. Each click submits one signed checkpoint. Success or conflict
-refreshes the saved results. **Muat ulang hasil** only reads progress after
-a temporary error. Run `python manage.py test apps.inspections.test_execution_controls`
-with mocked permissions, storage and inspection results.
+is free. A click starts automatic continuation in that page only. After
+each POST the browser refreshes progress before submitting another signed
+checkpoint. Django returns `WAIT` during a lease or retry delay, `READY` when
+eligible and `STOP` on completion or loss of execution access. Reloading the
+page requires a new click. An unchanged ready checkpoint pauses execution.
+**Muat ulang hasil** only reads progress after a temporary error.
+
+Run `python manage.py test apps.inspections.test_execution_controls` for
+the Django checks. For optional mobile tests, install Playwright in the
+development environment (`python -m pip install playwright`, then
+`python -m playwright install chromium`) and build the inspection CSS.
+Run `python manage.py test apps.inspections.browser_execution`. To use an
+installed Edge browser instead of downloading Chromium, set
+`$env:PLAYWRIGHT_CHANNEL="msedge"` in PowerShell. These tests route requests
+through Django's test client with mocked permissions, storage and results.
 
 Only `GET /inspeksi/<uuid:run_id>/foto/` requests a signed link. It validates
 the saved rows and the server-selected guided `PresellAccess.cover_id` before
