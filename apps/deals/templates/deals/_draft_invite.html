@@ -1,0 +1,57 @@
+<div class="mb-7 flex items-start gap-4">
+    <a href="{% url 'homepage' %}" aria-label="Kembali ke beranda"
+       class="mt-1 grid size-10 shrink-0 place-items-center rounded-full border border-[#dfe6f0] bg-white text-lg text-ink hover:bg-[#f0f5ff]">
+        ←
+    </a>
+    <div>
+        <h1 class="text-2xl font-bold tracking-tight text-ink tablet:text-3xl">Undang {{ missing_role_label|lower }}</h1>
+        <p class="mt-1 text-sm text-[#576983]">
+            {% if user_approved %}Kamu sudah menyetujui versi {{ revision.version }}.{% else %}Bagikan tautan pribadi agar {{ missing_role_label|lower }} dapat bergabung.{% endif %}
+        </p>
+    </div>
+</div>
+
+<div class="grid gap-6 tablet:grid-cols-2 tablet:items-start">
+    <div class="space-y-4">
+        <div class="relative grid aspect-[16/10] place-items-center overflow-hidden rounded-[22px] border border-[#dfe6f0] bg-[#edf4ff] p-6 text-center shadow-[0_4px_14px_#163d700d]">
+            <p class="max-w-xs text-xs font-medium text-[#576983]">Foto barang tetap privat dan hanya terlihat di dalam ruang transaksi.</p>
+            <span class="absolute bottom-3 left-3 rounded-full bg-white px-3 py-1 text-xs font-semibold text-ink shadow-xs">Draf pribadi · Versi {{ revision.version }}</span>
+        </div>
+
+        <section class="deal-card space-y-2.5">
+            <h2 class="text-sm font-bold text-ink">Deskripsi untuk iklan</h2>
+            <p id="ad-copy-text" class="text-sm text-[#576983]">{{ ad_description }}</p>
+            <button type="button" class="text-sm font-semibold text-brand hover:underline"
+                    onclick="navigator.clipboard.writeText(document.getElementById('ad-copy-text').textContent.trim()).then(() => { this.textContent = 'Deskripsi disalin'; })">
+                Salin deskripsi
+            </button>
+        </section>
+    </div>
+
+    <section class="deal-card space-y-4">
+        <h2 class="text-base font-bold text-ink">Undangan pribadi</h2>
+        <div class="rounded-xl bg-[#f3f7fd] p-3.5 text-xs text-[#576983]">
+            <p class="font-semibold text-ink">Foto tetap pribadi</p>
+            <p class="mt-0.5">Hanya teks yang disalin. Foto dan tautan undangan tidak ikut tersalin.</p>
+        </div>
+        <p class="text-sm text-[#576983]">Pilih penerima di WhatsApp. Undangan berlaku sekali dan memiliki batas waktu 24 jam.</p>
+
+        {% if active_invite %}
+        <div class="space-y-2.5 rounded-xl border border-[#dfe6f0] bg-[#f7faff] p-3.5">
+            <p class="break-all font-mono text-xs text-ink" id="invite-link-text">{{ invite_url }}</p>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" class="deal-btn-secondary" onclick="navigator.clipboard.writeText(document.getElementById('invite-link-text').textContent.trim()).then(() => { this.textContent = 'Tautan disalin'; })">Salin tautan</button>
+                <button type="button" class="deal-btn-secondary" onclick="navigator.clipboard.writeText('Halo, yuk cek kondisi {{ revision.item_name|escapejs }} bareng di PastiAman lewat tautan ini: ' + document.getElementById('invite-link-text').textContent.trim()).then(() => { this.textContent = 'Pesan disalin'; })">Salin pesan WA</button>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="flex flex-wrap items-center justify-end gap-3 border-t border-[#e6ebf3] pt-4">
+            <a href="{% url 'homepage' %}" class="deal-btn-secondary">Kembali ke transaksi saya</a>
+            <form method="post" action="{% url 'deals:issue_invitation' deal.id %}">
+                {% csrf_token %}
+                <button type="submit" class="deal-btn-primary">{% if active_invite %}Buat tautan baru{% else %}Undang {{ missing_role_label|lower }}{% endif %}</button>
+            </form>
+        </div>
+    </section>
+</div>
