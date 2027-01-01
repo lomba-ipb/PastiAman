@@ -298,12 +298,21 @@ the seller, current revision and eligible deal state. Return `PresellExecutionAc
 or `None`. Django checks the checkpoint from `load_run(access)` against that
 scope and rechecks access before calling `load_original(access, evidence_id)`.
 
+After authorizing execution, use `views.presell_execution_token(user, run_id, progress)`
+with the restored checkpoint. Submit its opaque signature in exactly one
+`execution_token` form field alongside CSRF protection. The signature covers
+the actor, run, deal, revision, photos and complete inspection progress.
+Every saved attempt, including a retryable failure, invalidates the old token.
+An unchanged checkpoint permits another attempt once the lease and retry
+rules allow it. A rollback may therefore require another provider call.
+
 Each POST attempts at most one server-selected photo. A 204 means an attempt
-was recorded or no work was due. Read saved progress for the outcome. Denied
-access returns 404, a stale checkpoint or lost lease returns 409, and temporary
-infrastructure failures return 503. A repeated POST can advance the next photo
-after a successful save. Replay protection is pending.
-Run `python manage.py test apps.inspections.test_execution_access` offline.
+was recorded or no work was due. Denied access returns 404. Missing, duplicate
+or malformed tokens return 400. A mismatched token, stale checkpoint or lost
+lease returns 409. Temporary infrastructure failures return 503. Reload saved
+progress after a conflict or lost response before requesting more work.
+Run `python manage.py test apps.inspections.test_execution_access apps.inspections.test_execution_replay`
+offline.
 
 ### Saving a presell attempt
 

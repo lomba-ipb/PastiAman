@@ -1,14 +1,18 @@
+import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
+from django.core.signing import Signer
 from django.db import OperationalError
 from django.http import FileResponse, HttpResponse, HttpResponseNotFound, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_safe
 
@@ -17,7 +21,7 @@ from integrations.storage import PHOTO_TTL, SignedPhoto
 from . import persistence, services
 from .presentation import persisted_context
 from .preview import PLAYABLE, SCENARIOS, preview_context
-from .schemas import InspectionPhoto
+from .schemas import InspectionPhoto, PresellProgress
 
 
 @dataclass(frozen=True)
@@ -36,6 +40,15 @@ class PresellExecutionAccess:
     deal_id: str
     revision_id: str
     photos: tuple[InspectionPhoto, ...]
+
+
+def presell_execution_token(user, run_id: UUID, progress: PresellProgress) -> str:
+    """Sign one authorized checkpoint without exposing its contents to the browser."""
+    snapshot = progress.model_dump(mode="json")
+    # Set iteration and JSON object order can vary between workers.
+    snapshot["retired_ids"] = sorted(progress.retired_ids)
+    payload = json.dumps([str(user.pk), str(run_id), snapshot], sort_keys=True)
+    return Signer(salt="inspections.presell.execute.v1", algorithm="sha256").signature(payload)
 
 
 class _AuthorizationUnavailable(Exception):
@@ -73,6 +86,14 @@ def advance_presell(request, run_id, *, authorize_execution, load_run, load_orig
             vars(run), run_id=run_id, deal_id=access.deal_id,
             revision_id=access.revision_id, photos=access.photos,
         )
+        tokens = request.POST.getlist("execution_token")
+        if (
+            len(tokens) != 1 or "execution_token" in request.FILES
+            or not re.fullmatch(r"[A-Za-z0-9_-]{43}", tokens[0])
+        ):
+            return HttpResponse(status=400)
+        if not constant_time_compare(tokens[0], presell_execution_token(request.user, run_id, progress)):
+            return HttpResponse(status=409)
         services.execute_presell_attempt(run, progress, load_image, clock=clock)
     except services.PresellConflict:
         return HttpResponse(status=409)

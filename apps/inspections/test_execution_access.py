@@ -21,7 +21,7 @@ from .test_quality import DAMAGED_SHOE, INTACT_SHOE
 from .test_summary import checkpoint
 
 
-class ExecutionAccessTests(InspectionDatabaseCase):
+class ExecutionEndpointCase(InspectionDatabaseCase):
     def setUp(self):
         super().setUp()
         self.seller, self.buyer, self.outsider, self.other_seller = (
@@ -50,12 +50,14 @@ class ExecutionAccessTests(InspectionDatabaseCase):
         self.enterContext(self.settings(ROOT_URLCONF=routes))
         self.client = Client(enforce_csrf_checks=True)
         self.client.force_login(self.seller)
+        self.execution_token = views.presell_execution_token(self.seller, self.run.pk, self.initial)
 
     def permission(self, user, run_id):
         if user == self.seller and run_id == self.run.pk and self.eligible:
             return self.access
 
     def post(self, expected_status, url=None, **data):
+        data.setdefault("execution_token", self.execution_token)
         token = self.client.get("/csrf/").content.decode()
         response = self.client.post(url or self.url, data, HTTP_X_CSRFTOKEN=token)
         self.assertEqual((response.status_code, response.content), (expected_status, b""))
@@ -68,6 +70,8 @@ class ExecutionAccessTests(InspectionDatabaseCase):
         self.assertFalse(self.Step.objects.exists())
         self.assertFalse(self.Run.objects.filter(lease_token__isnull=False).exists())
 
+
+class ExecutionAccessTests(ExecutionEndpointCase):
     def test_only_post_with_csrf_and_no_production_route(self):
         with self.settings(ROOT_URLCONF="config.urls"), self.assertRaises(Resolver404):
             resolve(self.url)
@@ -83,6 +87,7 @@ class ExecutionAccessTests(InspectionDatabaseCase):
         before = checkpoint([guided("sole"), guided("right")])
         self.access = replace(self.access, photos=before.photos)
         self.Run.objects.filter(pk=self.run.pk).update(**persistence.run_fields(before))
+        self.execution_token = views.presell_execution_token(self.seller, self.run.pk, before)
         self.post(204, self.url + "?angle=sole", evidence_id="photo-sole", deal_id="other",
                   revision_id="r2", lease_token=str(uuid4()), status="FAILED", step="99")
         self.storage.assert_called_once_with(self.access, "photo-right")
@@ -147,6 +152,7 @@ class ExecutionAccessTests(InspectionDatabaseCase):
         ready = checkpoint(map(guided, ANGLES), {f"photo-{a}": view(a) for a in ANGLES})
         self.access = replace(self.access, photos=ready.photos)
         self.Run.objects.filter(pk=self.run.pk).update(**persistence.run_fields(ready))
+        self.execution_token = views.presell_execution_token(self.seller, self.run.pk, ready)
         self.post(204)
         self.assert_no_work()
 
@@ -155,6 +161,7 @@ class ExecutionAccessTests(InspectionDatabaseCase):
         self.inspect.side_effect = [GeminiUnavailable("private", 90), view("right")]
         self.post(204)
         pending = self.reload(self.run, self.initial)
+        self.execution_token = views.presell_execution_token(self.seller, self.run.pk, pending)
         self.assertEqual(pending.retry.retry_at, self.now + timedelta(seconds=90))
         self.now += timedelta(seconds=89)
         self.post(204)
