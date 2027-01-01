@@ -8,8 +8,9 @@ from integrations import gemini
 
 from . import prompts, quality
 from .schemas import (
-    CoverageResult, DefectCloseupReport, DefectCloseupResult, ImageQualityResult,
-    RetakeReason, ShoeViewReport, VisualInspectionResult,
+    ComparisonDeal, ComparisonEvidence, ComparisonRevision, CoverageResult, DefectCloseupReport,
+    DefectCloseupResult, ImageQualityResult, InspectionPhoto, PhotoPair, PostsellPairing,
+    RetakeReason, RevisionApproval, ShoeViewReport, VisualInspectionResult,
 )
 
 
@@ -31,6 +32,67 @@ def check_photo_coverage(category: str, angles: Iterable[str]) -> CoverageResult
         required_count=len(required),
         covered_count=len(covered),
         missing_angles=missing,
+    )
+
+
+def pair_postsell_photos(
+    *, deal: ComparisonDeal, revision: ComparisonRevision, approvals: Iterable[RevisionApproval],
+    presell: Iterable[ComparisonEvidence], postsell: Iterable[ComparisonEvidence],
+) -> PostsellPairing:
+    """Match authorized evidence to the locked snapshot without reading any images."""
+    scope = (deal.deal_id, deal.locked_revision_id)
+    if revision.locked is not True or (revision.deal_id, revision.revision_id) != scope:
+        raise ValueError("Expected the deal's locked condition revision")
+    participants = {deal.buyer_id, deal.seller_id}
+    approvals = tuple(approvals)
+    if (
+        len(participants) != 2 or len(approvals) != 2
+        or {a.user_id for a in approvals} != participants
+        or any(a.approved is not True or (a.deal_id, a.revision_id) != scope for a in approvals)
+    ):
+        raise ValueError("Both participants must approve the locked revision")
+
+    def reference(photo: InspectionPhoto):
+        return photo.evidence_id, photo.kind, photo.angle
+
+    baseline = {reference(p) for p in revision.photos}
+    seen = set()
+
+    def index(records: Iterable[ComparisonEvidence], stage: str, uploader_id: str):
+        guided, details = {}, []
+        for photo in records:
+            if (
+                (photo.deal_id, photo.revision_id) != scope
+                or photo.stage != stage or photo.uploader_id != uploader_id
+            ):
+                raise ValueError("Evidence outside the authorized comparison")
+            if photo.evidence_id in seen:
+                raise ValueError("Duplicate evidence ID")
+            seen.add(photo.evidence_id)
+            if photo.kind == "CLOSEUP":
+                details.append(photo.evidence_id)
+            elif photo.angle in guided:
+                raise ValueError("Duplicate guided angle")
+            else:
+                guided[photo.angle] = photo.evidence_id
+        return guided, tuple(sorted(details))
+
+    presell = tuple(presell)
+    before, before_details = index(presell, "PRESELL", deal.seller_id)
+    if len(presell) != len(revision.photos) or {reference(p) for p in presell} != baseline:
+        raise ValueError("Presell evidence differs from the approved photos")
+    if any(reference(defect) not in baseline for defect in revision.known_defects):
+        raise ValueError("Known defect outside the approved photos")
+    if not check_photo_coverage(revision.category, before).is_complete:
+        raise ValueError("Incomplete presell baseline")
+    after, after_details = index(postsell, "POSTSELL", deal.buyer_id)
+    return PostsellPairing(
+        deal_id=deal.deal_id, revision_id=revision.revision_id, known_defects=revision.known_defects,
+        presell_closeup_ids=before_details, postsell_closeup_ids=after_details,
+        pairs=tuple(
+            PhotoPair(angle=angle, presell_id=before[angle], postsell_id=after.get(angle))
+            for angle in REQUIRED_ANGLES[revision.category]
+        ),
     )
 
 

@@ -219,6 +219,58 @@ class SummaryFinding(InspectionPhoto, DefectObservation):
     """One observation from one active photo. Multiple photos can show the same defect."""
 
 
+class ComparisonDeal(_InspectionOutput):
+    deal_id: str = Field(min_length=1)
+    locked_revision_id: str = Field(min_length=1)
+    seller_id: str = Field(min_length=1)
+    buyer_id: str = Field(min_length=1)
+
+
+class _RevisionRef(_InspectionOutput):
+    deal_id: str = Field(min_length=1)
+    revision_id: str = Field(min_length=1)
+
+
+class ComparisonRevision(_RevisionRef):
+    category: Literal["shoes"]
+    locked: bool
+    photos: tuple[InspectionPhoto, ...]
+    known_defects: tuple[SummaryFinding, ...] = ()
+
+
+class RevisionApproval(_RevisionRef):
+    user_id: str = Field(min_length=1)
+    approved: bool
+
+
+class ComparisonEvidence(InspectionPhoto, _RevisionRef):
+    stage: Literal["PRESELL", "POSTSELL"]
+    uploader_id: str = Field(min_length=1)
+
+
+class PhotoPair(_InspectionOutput):
+    angle: ShoeAngle
+    presell_id: str = Field(min_length=1)
+    postsell_id: str | None = Field(min_length=1)
+
+    @computed_field
+    @property
+    def status(self) -> Literal["PAIRED", "MISSING_POSTSELL"]:
+        return "PAIRED" if self.postsell_id is not None else "MISSING_POSTSELL"
+
+
+class PostsellPairing(_RevisionRef):
+    pairs: tuple[PhotoPair, ...]
+    presell_closeup_ids: tuple[str, ...]
+    postsell_closeup_ids: tuple[str, ...]
+    known_defects: tuple[SummaryFinding, ...]
+
+    @computed_field
+    @property
+    def missing_angles(self) -> tuple[ShoeAngle, ...]:
+        return tuple(pair.angle for pair in self.pairs if pair.postsell_id is None)
+
+
 class SummaryFailure(InspectionPhoto):
     error_code: FailureCode
 

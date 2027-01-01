@@ -409,6 +409,19 @@ generated shoe photos, with no live storage requests.
 Run `python manage.py test apps.inspections.test_results apps.inspections.test_access`
 with Django test users, mocked permissions and temporary inspection tables.
 
+### Postsell photo pairing
+
+Call `apps.inspections.tools.pair_postsell_photos` with authorized server records
+for one deal, its locked revision, the two current approvals and separate active
+presell and postsell evidence. Each evidence record's `revision_id` identifies
+the comparison baseline. Both participants must have approved that revision.
+The seller's six guided views and optional details must match its photo references.
+Buyer uploads are paired by angle in capture order. Close-ups stay separate.
+
+`PAIRED` means both references exist. `MISSING_POSTSELL` identifies a delivery
+view still needed. No images are read or damage assessed. Run
+`python manage.py test apps.inspections.test_pairing` with mocked records.
+
 ### Local inspection preview
 
 With `DEBUG=True`, open <http://127.0.0.1:8000/inspeksi/pratinjau/> and use
