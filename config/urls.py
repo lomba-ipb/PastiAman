@@ -18,10 +18,16 @@ from django.contrib import admin
 from django.urls import path, include
 
 from apps.core.views import homepage, landing
+from apps.inspections.video import upload_video, video_file, video_status
+from apps.inspections.views import demo
 
 urlpatterns = [
     path('', landing, name='landing'),
     path('beranda/', homepage, name='homepage'),
     path("akun/", include("apps.accounts.urls")),
     path('admin/', admin.site.urls),
+    path('demo/', demo, name = 'demo'),
+    path('demo/video/', upload_video, name='upload_video'),
+    path('demo/video/status/', video_status, name='video_status'),
+    path('demo/video/file/', video_file, name='video_file'),
 ]

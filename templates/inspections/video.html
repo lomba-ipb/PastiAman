@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block extra_head %}
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: auto; padding: 24px 16px; color: #16233a; background: #f5f9ff; }
+  h1 { font-size: 1.75rem; margin: 0 0 16px; }
+  form { display: grid; gap: 12px; background: #fff; border: 1px solid #dfe6f0; border-radius: 16px; padding: 16px; }
+  input { max-width: 100%; font: inherit; }
+  button { font: inherit; font-weight: 600; padding: 10px 18px; border: 0; border-radius: 999px; background: #163d70; color: #fff; cursor: pointer; }
+  #viewer { height: 420px; background: #111; border-radius: 16px; overflow: hidden; touch-action: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+  "@sparkjsdev/spark": "https://sparkjs.dev/releases/spark/2.1.0/spark.module.js"
+} }
+</script>
+{% endblock %}
+{% block content %}
+{% for message in messages %}<p role="alert">{{ message }}</p>{% endfor %}
+{% if request.session.scene_id %}<p id="job" data-status="{% url 'video_status' %}" data-file="{% url 'video_file' %}">Mengecek proses...</p>{% endif %}
+<p>File splat: <input type="file" id="splat-file" accept=".ply,.spz,.splat,.ksplat,.sog"> <button type="button" id="sample">Muat contoh</button></p>
+<p id="status" role="status"></p>
+<div id="viewer"></div>
+{% endblock %}
+{% block extra_scripts %}
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+
+const $ = (id) => document.getElementById(id);
+const box = $("viewer"), status = $("status"), job = $("job");
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(0.75);
+renderer.setSize(box.clientWidth, box.clientHeight);
+box.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.add(new SparkRenderer({ renderer, maxStdDev: Math.sqrt(5) }));
+const camera = new THREE.PerspectiveCamera(50, box.clientWidth / box.clientHeight, 0.01, 1000);
+const controls = new OrbitControls(camera, renderer.domElement);
+let splat;
+
+async function show(options) {
+  status.textContent = "Memuat...";
+  try {
+    if (splat) { scene.remove(splat); splat.dispose(); }
+    splat = new SplatMesh({ ...options, lod: true });
+    splat.quaternion.set(1, 0, 0, 0);
+    scene.add(splat);
+    await splat.initialized;
+    const bounds = splat.getBoundingBox(true);
+    controls.target.copy(bounds.getCenter(new THREE.Vector3()).applyQuaternion(splat.quaternion));
+    camera.position.copy(controls.target).z += bounds.getSize(new THREE.Vector3()).length() || 2;
+  } catch {
+    status.textContent = "Gagal memuat";
+  }
+}
+
+$("splat-file").onchange = async ({ target: { files: [file] } }) => {
+  if (file) show({ fileBytes: await file.arrayBuffer(), fileName: file.name });
+};
+$("sample").onclick = () => show({ url: "https://sparkjs.dev/assets/splats/butterfly.spz" });
+
+async function poll() {
+  try {
+    const data = await (await fetch(job.dataset.status)).json();
+    if (data.error || ["failed", "cancelled"].includes(data.status)) {
+      job.textContent = data.error || "Proses gagal: " + (data.processing_error || data.status);
+    } else if (data.status === "complete") {
+      const file = await fetch(job.dataset.file);
+      if (!file.ok) throw new Error();
+      await show({ fileBytes: await file.arrayBuffer(), fileName: "scene." + file.headers.get("X-Splat-Format") });
+      job.textContent = "Model 3D dari videomu sudah dimuat.";
+    } else {
+      job.textContent = `Memproses video: ${data.status} ${data.processing_pct ?? 0}%`;
+      setTimeout(poll, 8000);
+    }
+  } catch {
+    job.textContent = "Gagal mengecek proses. Muat ulang halaman.";
+  }
+}
+if (job) poll();
+
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+{% endblock %}
