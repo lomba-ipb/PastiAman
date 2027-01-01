@@ -141,3 +141,17 @@ class DealRoomActionViewTests(TestCase):
         self.assertContains(cancel_resp, "Transaksi berhasil dibatalkan.")
         self.deal.refresh_from_db()
         self.assertEqual(self.deal.status, DealStatus.CANCELLED)
+
+    def test_room_renders_role_specific_controls_across_states(self):
+        url = reverse("deals:detail", args=[self.deal.id])
+
+        self.client.force_login(self.bima)
+        buyer_room = self.client.get(url)
+        self.assertContains(buyer_room, "Kirim pertanyaan")
+        self.assertContains(buyer_room, "Setujui Versi 1")
+        self.assertNotContains(buyer_room, "Perbarui kondisi / buat versi baru")
+
+        self.client.force_login(self.rani)
+        seller_room = self.client.get(url)
+        self.assertContains(seller_room, "Perbarui kondisi / buat versi baru")
+        self.assertContains(seller_room, "Batalkan transaksi")

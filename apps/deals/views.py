@@ -20,9 +20,12 @@ from apps.deals.models import (
     DealInvitation,
     DealQuestion,
     DealRole,
+    DealStatus,
 )
 from apps.deals.permissions import DealError, DealPermissionError, require_participant
 from apps.deals.services import (
+    CANCELLABLE_STATUSES,
+    EDITABLE_STATUSES,
     INVITABLE_STATUSES,
     accept_invitation,
     answer_question,
@@ -99,6 +102,17 @@ def deal_detail(request, deal_id):
         return HttpResponseForbidden("Kamu tidak memiliki akses ke transaksi ini.")
 
     revision = deal.latest_revision
+    approvals = list(revision.approvals.select_related("user")) if revision else []
+    approved_roles = {a.role for a in approvals}
+    questions = list(
+        deal.questions.select_related(
+            "asked_by", "answered_by", "revision", "resulting_revision"
+        )
+    )
+    has_open_questions = bool(
+        revision
+        and any(q.revision_id == revision.pk and not q.is_answered for q in questions)
+    )
     active_invite = deal.invitations.filter(
         accepted_at__isnull=True,
         revoked_at__isnull=True,
@@ -114,6 +128,21 @@ def deal_detail(request, deal_id):
     can_invite = (
         deal.seller_id is None or deal.buyer_id is None
     ) and deal.status in INVITABLE_STATUSES
+    is_seller = role == DealRole.SELLER
+    is_buyer = role == DealRole.BUYER
+    partner = deal.buyer if is_seller else deal.seller
+    revision_initial = (
+        {
+            "item_name": revision.item_name,
+            "item_size": revision.item_size,
+            "price": revision.price,
+            "description": revision.description,
+            "known_defects": revision.known_defects,
+            "shipping_terms": revision.shipping_terms,
+        }
+        if revision
+        else {}
+    )
 
     return render(
         request,
@@ -121,15 +150,34 @@ def deal_detail(request, deal_id):
         {
             "deal": deal,
             "role": role,
+            "is_seller": is_seller,
+            "is_buyer": is_buyer,
+            "partner_name": _display_name(partner) if partner else "",
             "revision": revision,
             "revisions": deal.revisions.all(),
-            "approvals": revision.approvals.select_related("user") if revision else [],
-            "questions": deal.questions.select_related(
-                "asked_by", "answered_by", "revision"
-            ),
+            "approvals": approvals,
+            "seller_approved": DealRole.SELLER in approved_roles,
+            "buyer_approved": DealRole.BUYER in approved_roles,
+            "user_approved": role in approved_roles,
+            "questions": questions,
+            "has_open_questions": has_open_questions,
+            "question_form": DealQuestionForm(),
+            "revision_form": DealRevisionForm(initial=revision_initial),
             "active_invite": active_invite,
             "invite_url": invite_url,
             "can_invite": can_invite,
+            "can_revise": is_seller and deal.status in EDITABLE_STATUSES,
+            "can_ask": deal.status == DealStatus.REVIEWING and revision is not None,
+            "can_approve": (
+                deal.status in INVITABLE_STATUSES
+                and revision is not None
+                and role not in approved_roles
+                and not has_open_questions
+            ),
+            "can_ship": is_seller and deal.status == DealStatus.AGREED,
+            "can_deliver": is_buyer and deal.status == DealStatus.SHIPPED,
+            "can_complete": is_buyer and deal.status == DealStatus.DELIVERED,
+            "can_cancel": deal.status in CANCELLABLE_STATUSES,
             "missing_role_label": "Pembeli" if deal.buyer_id is None else "Penjual",
             "display_name": _display_name(request.user),
         },
