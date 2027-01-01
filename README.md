@@ -53,7 +53,11 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    Variabel lingkungan server diprioritaskan atas `.env`. Gunakan proyek
    pengembangan untuk lokal dan Preview, serta proyek produksi untuk
    Production. Di produksi, atur `DEBUG=False`, `SECRET_KEY` khusus produksi,
-   dan `ALLOWED_HOSTS` berisi nama host yang dipisahkan koma.
+   dan `ALLOWED_HOSTS` berisi nama host yang dipisahkan koma. Pemberitahuan
+   login memakai email Django; pengembangan mencetak email ke terminal. Isi
+   variabel `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`,
+   `EMAIL_HOST_PASSWORD`, `EMAIL_TIMEOUT`, `EMAIL_USE_TLS`, dan
+   `DEFAULT_FROM_EMAIL` di server untuk mengaktifkan pengiriman SMTP.
 
 4. Unduh [Tailwind CSS CLI v4.3.5](https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5)
    untuk sistem operasi dan arsitektur kamu. Simpan di direktori proyek dengan

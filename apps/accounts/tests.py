@@ -4,6 +4,7 @@ import tempfile
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import AnonymousUser
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 from django.test import RequestFactory, TestCase, override_settings
@@ -279,6 +280,7 @@ class ProfilePageTests(TestCase):
         self.assertContains(response, "Menu akun Rani Putri")
 
 
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
 class LoginLogoutViewTests(TestCase):
     def setUp(self):
         self.login_url = reverse("accounts:login")
@@ -309,6 +311,28 @@ class LoginLogoutViewTests(TestCase):
         )
         self.assertIn("_auth_user_id", self.client.session)
         self.assertTrue(self.client.session.get_expire_at_browser_close())
+
+    def test_successful_login_sends_notification_when_enabled_by_default(self):
+        response = self.client.post(
+            self.login_url,
+            {"email": self.user.email, "password": self.password},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.user.email])
+        self.assertIn("login berhasil", mail.outbox[0].body)
+
+    def test_successful_login_respects_disabled_notification_preference(self):
+        Profile.objects.create(user=self.user, notify_new_login=False)
+
+        response = self.client.post(
+            self.login_url,
+            {"email": self.user.email, "password": self.password},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_protected_link_returns_to_original_query_after_login_retry(self):
         destination = "/undangan/42/?tab=detail&lang=id"

@@ -15,6 +15,7 @@ from .forms import (
     RegisterForm,
 )
 from .models import Profile
+from .services import send_login_notification
 
 
 def _login_redirect(request):
@@ -43,6 +44,7 @@ def login_view(request):
             else:
                 request.session.set_expiry(0)
 
+            send_login_notification(form.user)
             return _login_redirect(request)
 
     return render(request, "accounts/login.html", {"form": form})

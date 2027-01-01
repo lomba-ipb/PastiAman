@@ -30,13 +30,13 @@
                                 {% if field.name == "notify_transaction_invites" %}Undangan transaksi
                                 {% elif field.name == "notify_condition_changes" %}Perubahan Kartu Kondisi
                                 {% elif field.name == "notify_transaction_status" %}Status transaksi
-                                {% else %}Peringatan masuk{% endif %}
+                                {% else %}Pemberitahuan login{% endif %}
                             </span>
                             <span class="settings-toggle-description">
                                 {% if field.name == "notify_transaction_invites" %}Saat kamu menerima undangan baru.
                                 {% elif field.name == "notify_condition_changes" %}Saat penjual memperbarui foto atau deskripsi barang.
                                 {% elif field.name == "notify_transaction_status" %}Saat kartu disetujui atau barang dikirim.
-                                {% else %}Kirim email saat ada yang masuk dari perangkat baru.{% endif %}
+                                {% else %}Kirim email setiap kali ada login berhasil ke akunmu.{% endif %}
                             </span>
                         </span>
                         {{ field }}
