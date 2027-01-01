@@ -282,6 +282,14 @@ best-effort release of the caller's lease and propagate to the caller.
 Run `python manage.py test apps.inspections.test_leased_execution apps.inspections.test_leases`
 with mocked storage, inspection results and a simulated clock.
 
+Run `python manage.py test apps.inspections.test_concurrency` for 20 two-worker
+races, duplicate requests, abandoned leases, late responses, retries and
+independent runs. Workers use separate Django connections to a temporary
+SQLite file, generated shoe photos, mocked storage and inspection results,
+and a simulated clock. SQLite saves take the writer lock before reading
+the checkpoint to avoid competing read-to-write lock upgrades. PostgreSQL
+locking still needs separate verification.
+
 ### Saving a presell attempt
 
 After authorizing the run, restore its checkpoint as `before` and execute

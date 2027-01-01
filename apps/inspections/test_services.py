@@ -40,7 +40,7 @@ class SavePresellAttemptTests(InspectionDatabaseCase):
 
         def fail_after_write(execute, sql, params, many, context):
             result = execute(sql, params, many, context)
-            if sql.startswith(operation):
+            if sql.startswith(operation) and (operation == "INSERT" or "checkpoint" in sql):
                 raise DatabaseError("Interrupted write")
             return result
 

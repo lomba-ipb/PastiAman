@@ -5,8 +5,8 @@ from contextlib import suppress
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
-from django.db import DatabaseError, transaction
-from django.db.models import Q
+from django.db import DatabaseError, connection, transaction
+from django.db.models import F, Q
 from django.utils import timezone
 
 from . import agent, persistence
@@ -64,7 +64,12 @@ def save_presell_attempt(
     persistence.restore_step(step, run_id=run.pk, progress=after)
     fields = persistence.run_fields(after)
     with transaction.atomic():
-        locked = type(run).objects.select_for_update().get(pk=run.pk)
+        rows = type(run).objects.filter(pk=run.pk)
+        if connection.vendor == "sqlite":
+            # SQLite ignores SELECT FOR UPDATE. Take the writer lock before
+            # reading so two deferred transactions cannot deadlock on upgrade.
+            rows.update(lease_token=F("lease_token"))
+        locked = rows.select_for_update().get()
         if locked.lease_token != token:
             raise ValueError("Inspection lease does not match")
         _require_current_progress(locked, before)
