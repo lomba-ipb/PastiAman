@@ -16,6 +16,8 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
+from integrations.storage import profile_storage_backend
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -37,12 +39,32 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")
 SUPABASE_ASSETS_BUCKET = os.getenv("SUPABASE_ASSETS_BUCKET", "assets")
 SUPABASE_EVIDENCE_BUCKET = os.getenv("SUPABASE_EVIDENCE_BUCKET", "evidence")
+SUPABASE_PROFILE_BUCKET = os.getenv("SUPABASE_PROFILE_BUCKET", "profile-photos")
+SUPABASE_S3_ENDPOINT_URL = os.getenv("SUPABASE_S3_ENDPOINT_URL", "").strip().rstrip("/")
+SUPABASE_S3_REGION = os.getenv("SUPABASE_S3_REGION", "").strip()
+SUPABASE_S3_ACCESS_KEY_ID = os.getenv("SUPABASE_S3_ACCESS_KEY_ID", "").strip()
+SUPABASE_S3_SECRET_ACCESS_KEY = os.getenv("SUPABASE_S3_SECRET_ACCESS_KEY", "").strip()
 
 # Older copies of .env.example included non-empty placeholders.
 if SUPABASE_URL == "https://<dev-or-prod-project-ref>.supabase.co":
     SUPABASE_URL = ""
 if SUPABASE_SECRET_KEY == "sb_secret_xxxxxxxxxxxx":
     SUPABASE_SECRET_KEY = ""
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+STORAGES = {
+    "default": profile_storage_backend(
+        endpoint=SUPABASE_S3_ENDPOINT_URL,
+        region=SUPABASE_S3_REGION,
+        access_key=SUPABASE_S3_ACCESS_KEY_ID,
+        secret_key=SUPABASE_S3_SECRET_ACCESS_KEY,
+        bucket=SUPABASE_PROFILE_BUCKET,
+    ),
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
+}
 
 
 # Application definition
