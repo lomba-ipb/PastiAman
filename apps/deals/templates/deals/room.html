@@ -1,0 +1,210 @@
+{% extends "deals/_layout.html" %}
+{% block title %}{{ revision.item_name|default:"Ruang transaksi" }} — PastiAman{% endblock %}
+{% block deals_content %}
+{% if room_stage == "a4_review" %}
+    {% include "deals/_draft_review.html" %}
+{% elif room_stage == "a5_invite" %}
+    {% include "deals/_draft_invite.html" %}
+{% else %}
+<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-block rounded-full bg-[#edf4ff] px-3 py-1 text-xs font-semibold text-brand">{{ deal.get_status_display }}</span>
+            {% if revision %}<span class="rounded-full border border-[#dfe6f0] bg-white px-2.5 py-0.5 text-xs font-semibold text-copy">Versi {{ revision.version }}</span>{% endif %}
+            {% if deal.locked_revision %}<span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Terkunci di Versi {{ deal.locked_revision.version }}</span>{% endif %}
+        </div>
+        <h1 class="mt-2 text-2xl tablet:text-3xl">{{ revision.item_name }}</h1>
+        <p class="mt-1 text-sm">Peran kamu: <b class="text-ink">{% if is_seller %}Penjual{% else %}Pembeli{% endif %}</b> · Lawan transaksi: <b class="text-ink">{{ partner_name|default:"Menunggu bergabung" }}</b></p>
+    </div>
+    <a href="{% url 'homepage' %}" class="deal-btn-secondary">Transaksi saya</a>
+</div>
+
+<div class="grid gap-5 tablet:grid-cols-[minmax(0,1fr)_340px] tablet:items-start">
+    <div class="space-y-5">
+        {% if revision %}
+        <section class="deal-card space-y-3">
+            <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#e6ebf3] pb-3">
+                <p class="text-sm">Ukuran/varian: <b class="text-ink">{{ revision.item_size|default:"-" }}</b></p>
+                <p class="text-lg font-bold text-ink">{% if revision.price is not None %}Rp{{ revision.price|floatformat:0 }}{% else %}Harga belum dicatat{% endif %}</p>
+            </div>
+            {% if revision.description %}<div><h2 class="text-sm">Deskripsi</h2><p class="mt-1 text-sm whitespace-pre-line">{{ revision.description }}</p></div>{% endif %}
+            {% if revision.known_defects %}<div><h2 class="text-sm">Minus yang dicatat</h2><p class="mt-1 text-sm whitespace-pre-line">{{ revision.known_defects }}</p></div>{% endif %}
+            {% if revision.shipping_terms %}<div><h2 class="text-sm">Ketentuan pengiriman</h2><p class="mt-1 text-sm">{{ revision.shipping_terms }}</p></div>{% endif %}
+            {% if revisions|length > 1 %}
+            <details class="border-t border-[#e6ebf3] pt-3 text-xs text-copy">
+                <summary class="cursor-pointer font-semibold text-brand">Lihat riwayat versi ({{ revisions|length }} versi)</summary>
+                <ul class="mt-2 space-y-1.5">
+                    {% for rev in revisions %}
+                    <li class="rounded-lg bg-[#f7faff] px-3 py-2">
+                        <b class="text-ink">Versi {{ rev.version }}</b> — {{ rev.item_name }}
+                        {% if rev.price is not None %} · Rp{{ rev.price|floatformat:0 }}{% endif %}
+                        <span class="block text-[#576983]">{{ rev.created_at|date:"d M Y, H:i" }} UTC</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </details>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        {% if can_invite %}
+        <section class="deal-card space-y-3" aria-labelledby="invite-heading">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 id="invite-heading" class="text-base">Undang {{ missing_role_label }}</h2>
+                    <p class="mt-0.5 text-sm">Tautan berlaku 24 jam dan hanya dapat dipakai satu kali.</p>
+                </div>
+                <form method="post" action="{% url 'deals:issue_invitation' deal.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="deal-btn-primary">{% if active_invite %}Buat tautan baru{% else %}Buat tautan undangan{% endif %}</button>
+                </form>
+            </div>
+            {% if active_invite %}
+            <div class="space-y-2.5 rounded-xl border border-[#dfe6f0] bg-[#f7faff] p-3.5">
+                <p class="break-all font-mono text-xs text-ink" id="invite-link-text">{{ invite_url }}</p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" class="deal-btn-secondary" onclick="navigator.clipboard.writeText(document.getElementById('invite-link-text').textContent.trim()).then(() => { this.textContent = 'Tautan disalin'; })">Salin tautan</button>
+                    <button type="button" class="deal-btn-secondary" onclick="navigator.clipboard.writeText('Halo, yuk cek kondisi {{ revision.item_name|escapejs }} bareng di PastiAman lewat tautan ini: ' + document.getElementById('invite-link-text').textContent.trim()).then(() => { this.textContent = 'Pesan disalin'; })">Salin pesan WA</button>
+                </div>
+            </div>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        <section class="deal-card space-y-4" aria-labelledby="qa-heading">
+            <div>
+                <h2 id="qa-heading" class="text-base">Tanya-Jawab Kondisi Barang</h2>
+                <p class="mt-0.5 text-xs">Setiap pertanyaan tercatat pada versi kondisi aktif sebagai acuan bersama.</p>
+            </div>
+            {% if questions %}
+            <div class="space-y-3">
+                {% for q in questions %}
+                <article class="rounded-xl border border-[#e5ebf5] bg-[#f9fbff] p-3.5 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#576983]">
+                        <span><b class="text-ink">{{ q.asked_by.first_name|default:q.asked_by.username }}</b> · Versi {{ q.revision.version }}{% if q.photo_label %} · {{ q.photo_label }}{% endif %}</span>
+                        {% if q.is_answered %}<span class="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">Terjawab</span>{% else %}<span class="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700">Menunggu jawaban</span>{% endif %}
+                    </div>
+                    <p class="text-sm text-ink">{{ q.question_text }}</p>
+                    {% if q.is_answered %}
+                    <div class="rounded-lg border border-[#dfe6f0] bg-white p-3 text-sm">
+                        <p class="text-xs font-semibold text-brand">{{ q.answered_by.first_name|default:q.answered_by.username }} menjawab:</p>
+                        <p class="mt-1 text-ink">{{ q.answer_text }}</p>
+                        {% if q.resulting_revision %}<p class="mt-1.5 text-xs font-semibold text-emerald-700">Menghasilkan Versi {{ q.resulting_revision.version }}</p>{% endif %}
+                    </div>
+                    {% elif can_answer and q.asked_by_id != request.user.id %}
+                    <form method="post" action="{% url 'deals:answer_question' deal.id q.pk %}" class="space-y-2.5 pt-1">
+                        {% csrf_token %}
+                        <textarea name="answer_text" rows="2" class="deal-input" placeholder="Tulis jawabanmu di sini..." required></textarea>
+                        {% if can_revise %}
+                        <details class="rounded-lg border border-[#dfe6f0] bg-white p-2.5 text-xs">
+                            <summary class="cursor-pointer font-semibold text-brand">Sekalian buat versi kondisi baru (opsional)</summary>
+                            <div class="mt-2.5 space-y-2">
+                                <label class="flex items-center gap-2 font-semibold text-ink"><input type="checkbox" name="with_revision" value="1"> Simpan perubahan ini sebagai versi baru</label>
+                                <input type="text" name="item_name" value="{{ revision.item_name }}" class="deal-input" placeholder="Nama barang">
+                                <div class="grid gap-2 phone:grid-cols-2">
+                                    <input type="text" name="item_size" value="{{ revision.item_size }}" class="deal-input" placeholder="Ukuran/varian">
+                                    <input type="number" step="any" name="price" value="{{ revision.price|default_if_none:'' }}" class="deal-input" placeholder="Harga">
+                                </div>
+                                <textarea name="known_defects" rows="2" class="deal-input" placeholder="Minus yang dicatat">{{ revision.known_defects }}</textarea>
+                                <input type="hidden" name="description" value="{{ revision.description }}">
+                                <input type="hidden" name="shipping_terms" value="{{ revision.shipping_terms }}">
+                            </div>
+                        </details>
+                        {% endif %}
+                        <button type="submit" class="deal-btn-primary">Kirim jawaban</button>
+                    </form>
+                    {% endif %}
+                </article>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="rounded-xl bg-[#f7faff] p-3.5 text-sm">Belum ada pertanyaan. Jika ada bagian barang yang belum jelas, tanyakan sebelum menyetujui.</p>
+            {% endif %}
+
+            {% if can_ask %}
+            <form method="post" action="{% url 'deals:ask_question' deal.id %}" class="space-y-3 border-t border-[#e6ebf3] pt-4">
+                {% csrf_token %}
+                <input type="hidden" name="revision_id" value="{{ revision.pk }}">
+                <div><label class="deal-label" for="{{ question_form.photo_label.id_for_label }}">{{ question_form.photo_label.label }}</label>{{ question_form.photo_label }}</div>
+                <div><label class="deal-label" for="{{ question_form.question_text.id_for_label }}">{{ question_form.question_text.label }}</label>{{ question_form.question_text }}</div>
+                <button type="submit" class="deal-btn-primary">Kirim pertanyaan</button>
+            </form>
+            {% endif %}
+        </section>
+    </div>
+
+    <aside class="space-y-5">
+        <section class="deal-card space-y-3" aria-labelledby="approval-heading">
+            <h2 id="approval-heading" class="text-base">Persetujuan Versi {% if revision %}{{ revision.version }}{% endif %}</h2>
+            <ul class="space-y-1.5 text-sm">
+                <li class="flex items-center justify-between"><span>Penjual</span><b class="{% if seller_approved %}text-emerald-700{% else %}text-[#576983]{% endif %}">{% if seller_approved %}Sudah setuju{% else %}Belum setuju{% endif %}</b></li>
+                <li class="flex items-center justify-between"><span>Pembeli</span><b class="{% if buyer_approved %}text-emerald-700{% else %}text-[#576983]{% endif %}">{% if buyer_approved %}Sudah setuju{% else %}Belum setuju{% endif %}</b></li>
+            </ul>
+            {% if has_open_questions %}
+            <p class="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Masih ada pertanyaan terbuka pada versi ini. Jawab dulu sebelum menyetujui.</p>
+            {% elif can_approve %}
+            <form method="post" action="{% url 'deals:approve_revision' deal.id %}" class="space-y-3 border-t border-[#e6ebf3] pt-3">
+                {% csrf_token %}
+                <input type="hidden" name="revision_id" value="{{ revision.pk }}">
+                <label class="flex items-start gap-2 text-xs text-copy">
+                    <input type="checkbox" name="acknowledged_limitations" required class="mt-0.5">
+                    <span>Saya memahami pemeriksaan hanya mencakup bagian yang terlihat dan menyetujui kondisi pada Versi {{ revision.version }}.</span>
+                </label>
+                <button type="submit" class="deal-btn-primary w-full">Setujui Versi {{ revision.version }}</button>
+            </form>
+            {% elif user_approved %}
+            <p class="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700">Persetujuanmu untuk Versi {{ revision.version }} sudah tercatat.</p>
+            {% endif %}
+        </section>
+
+        {% if can_ship or can_deliver or can_complete or can_cancel %}
+        <section class="deal-card space-y-3">
+            <h2 class="text-base">Tindakan Transaksi</h2>
+            {% if can_ship %}
+            <form method="post" action="{% url 'deals:transition' deal.id 'ship' %}" onsubmit="return confirm('Kunci kesepakatan di Versi {{ revision.version }} dan catat barang sudah dikirim?');">
+                {% csrf_token %}
+                <button type="submit" class="deal-btn-primary w-full">Catat barang dikirim</button>
+            </form>
+            {% endif %}
+            {% if can_deliver %}
+            <form method="post" action="{% url 'deals:transition' deal.id 'deliver' %}">
+                {% csrf_token %}
+                <button type="submit" class="deal-btn-primary w-full">Paket sudah diterima</button>
+            </form>
+            {% endif %}
+            {% if can_complete %}
+            <form method="post" action="{% url 'deals:transition' deal.id 'complete' %}" onsubmit="return confirm('Yakin barang sudah sesuai dan selesaikan transaksi ini?');">
+                {% csrf_token %}
+                <button type="submit" class="deal-btn-primary w-full">Barang sesuai — Selesaikan</button>
+            </form>
+            {% endif %}
+            {% if can_cancel %}
+            <form method="post" action="{% url 'deals:transition' deal.id 'cancel' %}" onsubmit="return confirm('Yakin ingin membatalkan transaksi ini?');">
+                {% csrf_token %}
+                <button type="submit" class="w-full rounded-full border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Batalkan transaksi</button>
+            </form>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        {% if can_revise %}
+        <section class="deal-card">
+            <details>
+                <summary class="cursor-pointer text-sm font-bold text-ink">Perbarui kondisi / buat versi baru</summary>
+                <form method="post" action="{% url 'deals:create_revision' deal.id %}" class="mt-3 space-y-3">
+                    {% csrf_token %}
+                    <div><label class="deal-label" for="{{ revision_form.item_name.id_for_label }}">{{ revision_form.item_name.label }}</label>{{ revision_form.item_name }}</div>
+                    <div><label class="deal-label" for="{{ revision_form.item_size.id_for_label }}">{{ revision_form.item_size.label }}</label>{{ revision_form.item_size }}</div>
+                    <div><label class="deal-label" for="{{ revision_form.price.id_for_label }}">{{ revision_form.price.label }}</label>{{ revision_form.price }}</div>
+                    <div><label class="deal-label" for="{{ revision_form.known_defects.id_for_label }}">{{ revision_form.known_defects.label }}</label>{{ revision_form.known_defects }}</div>
+                    <div><label class="deal-label" for="{{ revision_form.shipping_terms.id_for_label }}">{{ revision_form.shipping_terms.label }}</label>{{ revision_form.shipping_terms }}</div>
+                    <div><label class="deal-label" for="{{ revision_form.description.id_for_label }}">{{ revision_form.description.label }}</label>{{ revision_form.description }}</div>
+                    <button type="submit" class="deal-btn-secondary w-full">Simpan versi baru</button>
+                </form>
+            </details>
+        </section>
+        {% endif %}
+    </aside>
+</div>
+{% endif %}
+{% endblock %}

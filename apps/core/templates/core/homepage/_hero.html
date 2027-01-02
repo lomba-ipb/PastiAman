@@ -7,17 +7,19 @@
     <p class="mt-2 text-[21px]/[29px] tracking-[-.35px] text-muted
               max-phone:mt-1.5 max-phone:text-base/[22px] max-phone:tracking-[-.15px]">Mau jual atau beli<br class="phone:hidden"> barang hari ini?</p>
     <div class="mt-7 flex gap-3.5 max-phone:mt-6 max-phone:gap-2.5">
-        <button disabled class="home-action bg-brand text-white shadow-[0_4px_10px_#163d7024]">
+        <a href="{% url 'deals:create' %}" class="home-action bg-brand text-white shadow-[0_4px_10px_#163d7024]">
             <img class="max-phone:hidden" src="{% static 'images/homepage/plus.svg' %}" alt="">
             <span class="max-phone:hidden">Buat Undangan</span>
             <img class="phone:hidden" src="{% static 'images/homepage/mobile-plus.svg' %}" alt="">
             <span class="phone:hidden">Catat kondisi</span>
-        </button>
-        <button disabled class="home-action border border-[#b0cafa] bg-white text-brand">
-            <img class="max-phone:hidden" src="{% static 'images/homepage/message-circle.svg' %}" alt="">
-            <span class="max-phone:hidden">Buka undangan</span>
-            <img class="phone:hidden" src="{% static 'images/homepage/mobile-message-circle.svg' %}" alt="">
-            <span class="phone:hidden">Minta detail</span>
-        </button>
+        </a>
+        <a href="{% url 'deals:invite_open' %}" class="home-action max-phone:hidden border border-[#b0cafa] bg-white text-brand">
+            <img src="{% static 'images/homepage/message-circle.svg' %}" alt="">
+            <span>Buka undangan</span>
+        </a>
+        <a href="{% url 'deals:create' %}?role=buyer" class="home-action phone:hidden border border-[#b0cafa] bg-white text-brand">
+            <img src="{% static 'images/homepage/mobile-message-circle.svg' %}" alt="">
+            <span>Minta detail</span>
+        </a>
     </div>
 </section>

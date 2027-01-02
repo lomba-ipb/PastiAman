@@ -23,5 +23,6 @@ urlpatterns = [
     path('', landing, name='landing'),
     path('beranda/', homepage, name='homepage'),
     path("akun/", include("apps.accounts.urls")),
+    path("transaksi/", include("apps.deals.urls")),
     path('admin/', admin.site.urls),
 ]

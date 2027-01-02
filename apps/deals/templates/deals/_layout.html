@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load static %}
+{% block lang %}id{% endblock %}
+{% block extra_head %}
+<link rel="icon" href="{% static 'images/landing/monogram.svg' %}">
+<link rel="stylesheet" href="{% static 'css/deals-tailwind.css' %}">
+{% endblock %}
+{% block content %}
+<div class="flex min-h-screen flex-col bg-[#f7faff]">
+    <header id="top" class="border-b border-[#e5ebf5] bg-white">
+        <div class="mx-auto flex h-[72px] max-w-6xl items-center justify-between px-4 tablet:h-[88px] tablet:px-6">
+            <a href="{% url 'homepage' %}">
+                <img class="w-[142px] tablet:w-[173px]" src="{% static 'images/landing/logo.svg' %}" width="173" height="32" alt="PastiAman">
+            </a>
+            <nav aria-label="Utama" class="mr-auto ml-12 hidden h-full gap-9 text-[16px] font-medium text-[#576983] tablet:flex">
+                <a href="{% url 'homepage' %}" class="grid items-center hover:text-brand">Beranda</a>
+                <a href="{% url 'landing' %}#tanya-jawab" class="grid items-center hover:text-brand">Bantuan</a>
+            </nav>
+            <div class="flex items-center gap-4 font-semibold tablet:gap-6">
+                <a href="{% url 'deals:invite_open' %}" class="flex items-center gap-2 text-brand">
+                    <img class="hidden tablet:block" src="{% static 'images/homepage/link2.svg' %}" alt="">
+                    <span class="hidden tablet:inline">Buka undangan</span>
+                    <img class="tablet:hidden" src="{% static 'images/homepage/mobile-link2.svg' %}" alt="">
+                    <span class="text-sm tablet:hidden">Undangan</span>
+                </a>
+                {% if request.user.is_authenticated %}
+                    <span class="hidden h-7 w-px bg-[#dfe6f0] tablet:block"></span>
+                    <button type="button" disabled class="flex items-center gap-2.5 text-[16px] text-ink" aria-label="Profil {{ display_name }}">
+                        <img class="size-9 rounded-full tablet:size-10" src="{% static 'images/homepage/avatar.webp' %}" width="40" height="40" alt="">
+                        <span class="hidden max-w-36 truncate tablet:inline">{{ display_name }}</span>
+                        <img class="hidden tablet:block" src="{% static 'images/homepage/chevron-down.svg' %}" alt="">
+                    </button>
+                {% else %}
+                    <a href="{% url 'accounts:login' %}" class="deal-btn-primary">Masuk</a>
+                {% endif %}
+            </div>
+        </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 tablet:px-6 tablet:py-10">
+        {% if messages %}
+            <div class="mb-6 space-y-2" role="status">
+                {% for message in messages %}
+                    <div class="rounded-xl border px-4 py-3 text-sm font-medium {% if 'error' in message.tags %}border-red-200 bg-red-50 text-red-700{% else %}border-[#c8dcff] bg-[#edf4ff] text-brand{% endif %}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% block deals_content %}{% endblock %}
+    </main>
+
+    <footer class="border-t border-[#e0e9f6] bg-[#f5f9ff]">
+        <div class="mx-auto max-w-6xl px-4 py-7 tablet:px-6">
+            <div class="flex items-center justify-between border-b border-[#d8e2ef] pb-5 font-semibold">
+                <a href="{% url 'homepage' %}">
+                    <img class="w-[142px] tablet:w-[173px]" src="{% static 'images/landing/logo.svg' %}" width="173" height="32" alt="PastiAman">
+                </a>
+                <nav aria-label="Kaki halaman" class="hidden gap-9 text-sm text-ink tablet:flex">
+                    <a href="{% url 'homepage' %}" class="hover:text-brand">Beranda</a>
+                    <a href="{% url 'homepage' %}#transaksi" class="hover:text-brand">Transaksi saya</a>
+                </nav>
+                <a class="flex h-11 items-center gap-2 rounded-full border border-[#becde1] bg-white px-4 text-sm text-ink hover:bg-[#f7faff]"
+                   href="https://github.com/lomba-ipb/PastiAman" target="_blank" rel="noopener">
+                    <span>Lihat di GitHub</span>
+                </a>
+            </div>
+            <div class="mt-5 flex flex-col justify-between gap-2 text-sm text-[#51647d] tablet:flex-row tablet:items-center">
+                <p>Karya tim <b class="text-ink">Aura Punten</b> untuk lomba Software Development di <b class="text-ink">IPB Tech League 2026</b>.</p>
+                <small class="text-sm">© 2026 PastiAman</small>
+            </div>
+        </div>
+    </footer>
+</div>
+{% endblock %}
