@@ -93,7 +93,7 @@
                         <p class="mt-1 text-ink">{{ q.answer_text }}</p>
                         {% if q.resulting_revision %}<p class="mt-1.5 text-xs font-semibold text-emerald-700">Menghasilkan Versi {{ q.resulting_revision.version }}</p>{% endif %}
                     </div>
-                    {% elif q.asked_by_id != request.user.id %}
+                    {% elif can_answer and q.asked_by_id != request.user.id %}
                     <form method="post" action="{% url 'deals:answer_question' deal.id q.pk %}" class="space-y-2.5 pt-1">
                         {% csrf_token %}
                         <textarea name="answer_text" rows="2" class="deal-input" placeholder="Tulis jawabanmu di sini..." required></textarea>

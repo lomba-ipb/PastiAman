@@ -162,3 +162,42 @@ class DealWorkflowServiceTests(TestCase):
             create_revision(deal=self.deal, actor=self.rani, item_name="Edit telat")
         with self.assertRaises(DealPermissionError):
             mark_delivered(deal=self.deal, actor=self.rani)
+
+    def test_cannot_answer_question_outside_reviewing_status(self):
+        self._join_bima()
+        q = ask_question(
+            deal=self.deal,
+            revision=self.v1,
+            actor=self.bima,
+            question_text="Ada minus di sol?",
+        )
+        v2 = create_revision(
+            deal=self.deal,
+            actor=self.rani,
+            item_name="Nike Air Force 1 putih",
+            known_defects="Sol sedikit menguning.",
+        )
+        approve_revision(deal=self.deal, revision=v2, actor=self.rani)
+        approve_revision(deal=self.deal, revision=v2, actor=self.bima)
+
+        for transition in (
+            lambda: None,
+            lambda: mark_shipped(deal=self.deal, actor=self.rani),
+            lambda: mark_delivered(deal=self.deal, actor=self.bima),
+            lambda: confirm_item_matches(deal=self.deal, actor=self.bima),
+        ):
+            transition()
+            with self.assertRaises(DealStateError):
+                answer_question(question=q, actor=self.rani, answer_text="Terlambat")
+
+        deal2, d2_v1 = create_deal(
+            actor=self.rani, creator_role=DealRole.SELLER, item_name="Kamera"
+        )
+        inv = issue_invitation(deal=deal2, actor=self.rani)
+        deal2 = accept_invitation(token=inv.token, actor=self.bima)
+        q2 = ask_question(
+            deal=deal2, revision=d2_v1, actor=self.bima, question_text="Lensa aman?"
+        )
+        cancel_deal(deal=deal2, actor=self.rani)
+        with self.assertRaises(DealStateError):
+            answer_question(question=q2, actor=self.rani, answer_text="Aman")

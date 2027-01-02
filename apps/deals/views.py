@@ -215,6 +215,7 @@ def deal_detail(request, deal_id):
             "can_invite": can_invite,
             "can_revise": is_seller and deal.status in EDITABLE_STATUSES,
             "can_ask": deal.status == DealStatus.REVIEWING and revision is not None,
+            "can_answer": deal.status == DealStatus.REVIEWING,
             "can_approve": (
                 deal.status in INVITABLE_STATUSES
                 and revision is not None

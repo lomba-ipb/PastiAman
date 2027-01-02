@@ -198,3 +198,28 @@ class DealRoomActionViewTests(TestCase):
         )
         self.assertEqual(DealQuestion.objects.filter(deal=self.deal).count(), 0)
         self.assertEqual(Approval.objects.filter(revision__deal=self.deal).count(), 0)
+
+    def test_answer_form_and_endpoint_are_blocked_when_deal_not_reviewing(self):
+        self.client.force_login(self.bima)
+        self.client.post(
+            reverse("deals:ask_question", args=[self.deal.id]),
+            {"revision_id": self.v1.pk, "question_text": "Ada tali cadangan?"},
+        )
+        question = DealQuestion.objects.get(deal=self.deal)
+
+        self.client.force_login(self.rani)
+        reviewing_room = self.client.get(reverse("deals:detail", args=[self.deal.id]))
+        self.assertContains(reviewing_room, "Kirim jawaban")
+
+        self.client.post(reverse("deals:transition", args=[self.deal.id, "cancel"]))
+        cancelled_room = self.client.get(reverse("deals:detail", args=[self.deal.id]))
+        self.assertNotContains(cancelled_room, "Kirim jawaban")
+
+        rejected = self.client.post(
+            reverse("deals:answer_question", args=[self.deal.id, question.pk]),
+            {"answer_text": "Ada tali cadangan"},
+            follow=True,
+        )
+        self.assertContains(rejected, "hanya bisa dijawab saat tahap peninjauan")
+        question.refresh_from_db()
+        self.assertFalse(question.is_answered)

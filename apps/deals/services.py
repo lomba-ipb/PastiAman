@@ -240,6 +240,8 @@ def answer_question(*, question, actor, answer_text, new_revision_data=None):
 
     if locked_question.asked_by_id == actor.id:
         raise DealPermissionError("Kamu tidak dapat menjawab pertanyaanmu sendiri.")
+    if locked_deal.status != DealStatus.REVIEWING:
+        raise DealStateError("Pertanyaan hanya bisa dijawab saat tahap peninjauan.")
     if locked_question.is_answered:
         raise DealStateError("Pertanyaan ini sudah dijawab.")
 
