@@ -121,16 +121,21 @@ def accept_invitation(*, token, actor):
     if not cleaned_token:
         raise InvitationError("Tautan undangan tidak berlaku.")
 
-    try:
-        invitation = (
-            DealInvitation.objects.select_for_update()
-            .select_related("deal")
-            .get(token=cleaned_token)
-        )
-    except DealInvitation.DoesNotExist as exc:
-        raise InvitationError("Tautan undangan tidak ditemukan atau tidak berlaku.") from exc
+    invite_ref = (
+        DealInvitation.objects.filter(token=cleaned_token)
+        .values("pk", "deal_id")
+        .first()
+    )
+    if invite_ref is None:
+        raise InvitationError("Tautan undangan tidak ditemukan atau tidak berlaku.")
 
-    deal = Deal.objects.select_for_update().get(pk=invitation.deal_id)
+    try:
+        deal = Deal.objects.select_for_update().get(pk=invite_ref["deal_id"])
+        invitation = DealInvitation.objects.select_for_update().get(
+            pk=invite_ref["pk"]
+        )
+    except (Deal.DoesNotExist, DealInvitation.DoesNotExist) as exc:
+        raise InvitationError("Tautan undangan tidak ditemukan atau tidak berlaku.") from exc
     if deal.is_participant(actor):
         raise InvitationError("Kamu sudah tergabung di transaksi ini.")
     if deal.status not in INVITABLE_STATUSES:
@@ -237,12 +242,15 @@ def ask_question(*, deal, revision, actor, question_text, photo_label=""):
 
 @transaction.atomic
 def answer_question(*, question, actor, answer_text, new_revision_data=None):
-    locked_question = (
-        DealQuestion.objects.select_for_update()
-        .select_related("deal", "revision")
-        .get(pk=question.pk)
+    deal_id = (
+        DealQuestion.objects.filter(pk=question.pk)
+        .values_list("deal_id", flat=True)
+        .get()
     )
-    locked_deal = Deal.objects.select_for_update().get(pk=locked_question.deal_id)
+    locked_deal = Deal.objects.select_for_update().get(pk=deal_id)
+    locked_question = DealQuestion.objects.select_for_update().get(
+        pk=question.pk, deal=locked_deal
+    )
     require_participant(locked_deal, actor)
 
     if locked_question.asked_by_id == actor.id:

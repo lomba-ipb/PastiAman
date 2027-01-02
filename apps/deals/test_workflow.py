@@ -1,9 +1,11 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db.models.query import QuerySet
 from django.test import TestCase
 
-from apps.deals.models import DealRole, DealStatus
+from apps.deals.models import Deal, DealQuestion, DealRole, DealStatus
 from apps.deals.permissions import DealPermissionError, DealStateError
 from apps.deals.services import (
     accept_invitation,
@@ -201,3 +203,26 @@ class DealWorkflowServiceTests(TestCase):
         cancel_deal(deal=deal2, actor=self.rani)
         with self.assertRaises(DealStateError):
             answer_question(question=q2, actor=self.rani, answer_text="Aman")
+
+    def test_answer_question_locks_deal_before_question(self):
+        self._join_bima()
+        q = ask_question(
+            deal=self.deal,
+            revision=self.v1,
+            actor=self.bima,
+            question_text="Outsole aman?",
+        )
+
+        locked_models = []
+        original_sfu = QuerySet.select_for_update
+
+        def track_sfu(qs, *args, **kwargs):
+            locked_models.append(qs.model)
+            return original_sfu(qs, *args, **kwargs)
+
+        with patch.object(
+            QuerySet, "select_for_update", autospec=True, side_effect=track_sfu
+        ):
+            answer_question(question=q, actor=self.rani, answer_text="Aman, masih tebal.")
+
+        self.assertEqual(locked_models, [Deal, DealQuestion])

@@ -1,11 +1,13 @@
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db.models.query import QuerySet
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.deals.models import DealInvitation, DealRole, DealStatus
+from apps.deals.models import Deal, DealInvitation, DealRole, DealStatus
 from apps.deals.permissions import (
     DealPermissionError,
     DealStateError,
@@ -119,3 +121,23 @@ class DealDraftAndInvitationServiceTests(TestCase):
 
         with self.assertRaises(InvitationError):
             accept_invitation(token="token-palsu-tidak-ada", actor=self.bima)
+
+    def test_accept_invitation_locks_deal_before_invitation(self):
+        deal, _ = create_deal(
+            actor=self.rani, creator_role=DealRole.SELLER, item_name="Nike AF1"
+        )
+        invite = issue_invitation(deal=deal, actor=self.rani)
+
+        locked_models = []
+        original_sfu = QuerySet.select_for_update
+
+        def track_sfu(qs, *args, **kwargs):
+            locked_models.append(qs.model)
+            return original_sfu(qs, *args, **kwargs)
+
+        with patch.object(
+            QuerySet, "select_for_update", autospec=True, side_effect=track_sfu
+        ):
+            accept_invitation(token=invite.token, actor=self.bima)
+
+        self.assertEqual(locked_models, [Deal, DealInvitation])
