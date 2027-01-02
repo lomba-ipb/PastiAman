@@ -169,11 +169,29 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 
 
-# Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
+# Django 6.1 mailer configuration. EMAIL_* are environment variable names only.
+def _build_default_mailer():
+    backend = (
+        os.getenv("EMAIL_BACKEND", "").strip()
+        or "django.core.mail.backends.console.EmailBackend"
+    )
+    options = {}
+    if backend == "django.core.mail.backends.smtp.EmailBackend":
+        options = {
+            "host": os.getenv("EMAIL_HOST", "").strip() or "localhost",
+            "port": int(os.getenv("EMAIL_PORT", "").strip() or "587"),
+            "username": os.getenv("EMAIL_HOST_USER") or "",
+            "password": os.getenv("EMAIL_HOST_PASSWORD") or "",
+            "use_tls": (os.getenv("EMAIL_USE_TLS", "").strip() or "true").lower()
+            in {"true", "1", "yes"},
+            "timeout": int(os.getenv("EMAIL_TIMEOUT", "").strip() or "5"),
+        }
+    return {"BACKEND": backend, "OPTIONS": options}
+
 
 MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
+    "default": _build_default_mailer(),
 }
+DEFAULT_FROM_EMAIL = (
+    os.getenv("DEFAULT_FROM_EMAIL", "").strip() or "PastiAman <noreply@localhost>"
+)

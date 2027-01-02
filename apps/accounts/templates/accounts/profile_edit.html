@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% load static %}
+{% block lang %}id{% endblock %}
+{% block title %}Edit profil — PastiAman{% endblock %}
+{% block extra_head %}
+<link rel="icon" href="{% static 'images/landing/monogram.svg' %}">
+<link rel="stylesheet" href="{% static 'css/homepage-tailwind.css' %}">
+<link rel="stylesheet" href="{% static 'css/profile-tailwind.css' %}">
+{% endblock %}
+{% block content %}
+{% include "core/homepage/_nav.html" %}
+<main class="profile-shell">
+    {% include "accounts/_profile_sidebar.html" %}
+
+    <section class="profile-content">
+        <div class="profile-title-row"><h1>Edit profil</h1></div>
+        <form method="post" enctype="multipart/form-data" class="profile-edit-form">
+            {% csrf_token %}
+            {% if user_form.non_field_errors or profile_form.non_field_errors %}
+                <div class="profile-form-errors" role="alert">
+                    {{ user_form.non_field_errors }}{{ profile_form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <section class="profile-card" aria-labelledby="edit-personal-heading">
+                <div class="profile-card-heading">
+                    <h2 id="edit-personal-heading">Informasi pribadi</h2>
+                    <label class="profile-photo-control" for="id_photo">Ubah foto</label>
+                </div>
+                <div class="profile-form-grid">
+                    {% for field in user_form %}
+                        <div class="profile-field">
+                            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            {{ field }}
+                            {% if field.help_text %}<p class="profile-help">{{ field.help_text }}</p>{% endif %}
+                            {% for error in field.errors %}<p class="profile-error">{{ error }}</p>{% endfor %}
+                        </div>
+                    {% endfor %}
+                    {% for field in profile_form %}
+                        {% if field.name == "domicile" %}
+                            <div class="profile-field">
+                                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                {{ field }}
+                                {% for error in field.errors %}<p class="profile-error">{{ error }}</p>{% endfor %}
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+                <div class="profile-field profile-photo-field">
+                    <label for="id_photo">Foto profil</label>
+                    {% if profile.photo %}<p class="profile-help">Foto profil sudah ada. Pilih foto baru untuk menggantinya.</p>{% endif %}
+                    {{ profile_form.photo }}
+                    {% for error in profile_form.photo.errors %}<p class="profile-error">{{ error }}</p>{% endfor %}
+                    <p class="profile-help">Format gambar yang didukung, maksimal 4 MB.</p>
+                </div>
+            </section>
+
+            <section class="profile-card" aria-labelledby="edit-contact-heading">
+                <h2 id="edit-contact-heading">Kontak jual beli</h2>
+                <div class="profile-form-grid">
+                    {% for field in profile_form %}
+                        {% if field.name != "domicile" and field.name != "photo" %}
+                            <div class="profile-field">
+                                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                {{ field }}
+                                {% for error in field.errors %}<p class="profile-error">{{ error }}</p>{% endfor %}
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </section>
+
+            <div class="profile-form-actions">
+                <a class="profile-secondary-button" href="{% url 'accounts:profile' %}">Batal</a>
+                <button class="profile-primary-button" type="submit">Simpan perubahan</button>
+            </div>
+        </form>
+    </section>
+</main>
+<footer class="profile-footer">
+    <a href="{% url 'homepage' %}">Beranda</a>
+    <a href="{% url 'accounts:profile' %}">Profil saya</a>
+    <span>© 2026 PastiAman</span>
+</footer>
+{% endblock %}

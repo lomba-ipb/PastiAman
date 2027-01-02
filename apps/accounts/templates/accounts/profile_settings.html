@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load static %}
+{% block lang %}id{% endblock %}
+{% block title %}Pengaturan — PastiAman{% endblock %}
+{% block extra_head %}
+<link rel="icon" href="{% static 'images/landing/monogram.svg' %}">
+<link rel="stylesheet" href="{% static 'css/homepage-tailwind.css' %}">
+<link rel="stylesheet" href="{% static 'css/profile-tailwind.css' %}">
+{% endblock %}
+{% block content %}
+{% include "core/homepage/_nav.html" %}
+<main class="profile-shell">
+    {% include "accounts/_profile_sidebar.html" %}
+
+    <section class="profile-content">
+        <div class="profile-title-row"><h1>Pengaturan</h1></div>
+        {% for message in messages %}
+            <p class="profile-success" role="status">{{ message }}</p>
+        {% endfor %}
+
+        <section class="profile-card" aria-labelledby="notification-heading">
+            <h2 id="notification-heading">Notifikasi email</h2>
+            <form method="post" class="settings-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="notifications">
+                {% for field in notification_form %}
+                    <label class="settings-toggle-row" for="{{ field.id_for_label }}">
+                        <span class="settings-toggle-copy">
+                            <span class="settings-toggle-title">
+                                {% if field.name == "notify_transaction_invites" %}Undangan transaksi
+                                {% elif field.name == "notify_condition_changes" %}Perubahan Kartu Kondisi
+                                {% elif field.name == "notify_transaction_status" %}Status transaksi
+                                {% else %}Pemberitahuan login{% endif %}
+                            </span>
+                            <span class="settings-toggle-description">
+                                {% if field.name == "notify_transaction_invites" %}Saat kamu menerima undangan baru.
+                                {% elif field.name == "notify_condition_changes" %}Saat penjual memperbarui foto atau deskripsi barang.
+                                {% elif field.name == "notify_transaction_status" %}Saat kartu disetujui atau barang dikirim.
+                                {% else %}Kirim email setiap kali ada login berhasil ke akunmu.{% endif %}
+                            </span>
+                        </span>
+                        {{ field }}
+                    </label>
+                {% endfor %}
+                <button class="profile-primary-button settings-save" type="submit">Simpan pengaturan</button>
+            </form>
+        </section>
+
+        <section class="profile-card" aria-labelledby="security-heading">
+            <h2 id="security-heading">Keamanan akun</h2>
+            <form method="post" class="settings-password-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="password">
+                {% if password_form.non_field_errors %}
+                    <div class="profile-form-errors" role="alert">{{ password_form.non_field_errors }}</div>
+                {% endif %}
+                {% for field in password_form %}
+                    <div class="profile-field">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% for error in field.errors %}<p class="profile-error">{{ error }}</p>{% endfor %}
+                        {% if field.help_text %}<div class="profile-help">{{ field.help_text }}</div>{% endif %}
+                    </div>
+                {% endfor %}
+                <button class="profile-primary-button" type="submit">Ubah kata sandi</button>
+            </form>
+        </section>
+    </section>
+</main>
+<footer class="profile-footer">
+    <a href="{% url 'homepage' %}">Beranda</a>
+    <a href="{% url 'accounts:profile' %}">Profil saya</a>
+    <span>© 2026 PastiAman</span>
+</footer>
+{% endblock %}

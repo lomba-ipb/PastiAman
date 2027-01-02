@@ -53,19 +53,24 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    Variabel lingkungan server diprioritaskan atas `.env`. Gunakan proyek
    pengembangan untuk lokal dan Preview, serta proyek produksi untuk
    Production. Di produksi, atur `DEBUG=False`, `SECRET_KEY` khusus produksi,
-   dan `ALLOWED_HOSTS` berisi nama host yang dipisahkan koma.
+   dan `ALLOWED_HOSTS` berisi nama host yang dipisahkan koma. Pemberitahuan
+   login memakai email Django; pengembangan mencetak email ke terminal. Isi
+   variabel `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`,
+   `EMAIL_HOST_PASSWORD`, `EMAIL_TIMEOUT`, `EMAIL_USE_TLS`, dan
+   `DEFAULT_FROM_EMAIL` di server untuk mengaktifkan pengiriman SMTP.
 
 4. Unduh [Tailwind CSS CLI v4.3.5](https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5)
    untuk sistem operasi dan arsitektur kamu. Simpan di direktori proyek dengan
    nama `tailwindcss.exe` di Windows atau `tailwindcss` di macOS/Linux. Di
    macOS/Linux, jalankan `chmod +x ./tailwindcss` setelah mengunduhnya.
-   Buat stylesheet landing page, beranda, halaman akun, dan transaksi dengan perintah berikut:
+   Buat stylesheet landing page, beranda, halaman akun, transaksi, dan profil dengan perintah berikut:
 
    ```bash
    ./tailwindcss --input styles/landing.css --output static/css/landing-tailwind.css --minify
    ./tailwindcss --input styles/homepage.css --output static/css/homepage-tailwind.css --minify
    ./tailwindcss --input styles/auth.css --output static/css/auth-tailwind.css --minify
    ./tailwindcss --input styles/deals.css --output static/css/deals-tailwind.css --minify
+   ./tailwindcss --input styles/profile.css --output static/css/profile-tailwind.css --minify
    ```
 
    Tambahkan `--watch` untuk membangun ulang stylesheet saat template atau CSS berubah.
@@ -90,11 +95,12 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
-to generate all four stylesheets before Vercel runs Django's `collectstatic`.
-For other hosts, run all four Tailwind commands in step 4 before `collectstatic`,
-including the login/registration and deal room stylesheets:
+to generate all five stylesheets before Vercel runs Django's `collectstatic`.
+For other hosts, run all five Tailwind commands in step 4 before `collectstatic`,
+including the login/registration, deal room, and profile stylesheets:
 
 ```bash
 ./tailwindcss --input styles/auth.css --output static/css/auth-tailwind.css --minify
 ./tailwindcss --input styles/deals.css --output static/css/deals-tailwind.css --minify
+./tailwindcss --input styles/profile.css --output static/css/profile-tailwind.css --minify
 ```

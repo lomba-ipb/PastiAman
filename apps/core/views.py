@@ -87,8 +87,10 @@ def homepage(request):
 
     user = request.user
     display_name = "Rani"
+    profile = None
     if user.is_authenticated:
-        display_name = user.first_name or user.get_username()
+        display_name = user.get_full_name().strip() or user.get_username()
+        profile = getattr(user, "profile", None)
         transactions = _user_transactions(user)
     else:
         transactions = EXAMPLE_TRANSACTIONS
@@ -96,6 +98,7 @@ def homepage(request):
     counts = Counter(item["role"] for item in transactions)
     return render(request, "core/homepage/index.html", {
         "display_name": display_name,
+        "profile": profile,
         "transactions": transactions,
         "filters": [
             ("all", "Semua", counts.total()),

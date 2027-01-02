@@ -122,7 +122,7 @@ class HomepageTests(TestCase):
         self.assertNotContains(self.client.get(reverse("landing")), 'href="/beranda/"')
         self.assertRedirects(self.client.get(reverse("homepage")), reverse("landing"))
 
-    def test_member_gets_homepage_with_placeholder_profile(self):
+    def test_member_gets_homepage_with_account_name_and_placeholder_transactions(self):
         self.client.force_login(self.user)
         response = self.client.get(reverse("homepage"))
         self.assertTemplateUsed(response, "core/homepage/index.html")
@@ -201,7 +201,7 @@ class HomepageTests(TestCase):
             )
 
         self.client.force_login(self.user)
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(5):
             response = self.client.get(reverse("homepage"))
 
         self.assertContains(response, "Kamera v2")

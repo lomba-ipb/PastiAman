@@ -1,8 +1,13 @@
 from django import forms
 from django.contrib.auth import authenticate, get_user_model, password_validation
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import PasswordChangeForm, UserCreationForm
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import UploadedFile
+
+from .models import Profile
 
 User = get_user_model()
+MAX_PROFILE_PHOTO_SIZE = 4 * 1024 * 1024
 
 
 class LoginForm(forms.Form):
@@ -170,3 +175,112 @@ class RegisterForm(UserCreationForm):
         if commit:
             user.save()
         return user
+
+
+class ProfileAccountForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ("first_name", "username", "email")
+        error_messages = {
+            "username": {"unique": "Nama pengguna ini sudah digunakan."},
+        }
+        labels = {
+            "first_name": "Nama lengkap",
+            "username": "Nama pengguna",
+            "email": "Email",
+        }
+        widgets = {
+            "first_name": forms.TextInput(attrs={"autocomplete": "name"}),
+            "username": forms.TextInput(attrs={"autocomplete": "username"}),
+            "email": forms.EmailInput(attrs={"autocomplete": "email"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["first_name"].required = True
+        self.fields["first_name"].error_messages["required"] = (
+            "Nama lengkap wajib diisi."
+        )
+        self.fields["email"].required = True
+        self.fields["email"].error_messages["required"] = "Email wajib diisi."
+        self.fields["email"].disabled = True
+        self.fields["email"].help_text = "Email akun belum dapat diubah."
+        self.fields["username"].error_messages.update({
+            "required": "Nama pengguna wajib diisi.",
+            "invalid": "Gunakan huruf, angka, atau karakter @/./+/-/_ saja.",
+        })
+
+
+class ProfileForm(forms.ModelForm):
+    class Meta:
+        model = Profile
+        fields = ("domicile", "whatsapp", "instagram", "facebook", "photo")
+        labels = {
+            "domicile": "Domisili",
+            "whatsapp": "WhatsApp",
+            "instagram": "Instagram",
+            "facebook": "Facebook",
+            "photo": "Foto profil",
+        }
+        widgets = {
+            "domicile": forms.TextInput(attrs={"autocomplete": "address-level2"}),
+            "whatsapp": forms.TelInput(attrs={"autocomplete": "tel"}),
+            "instagram": forms.TextInput(attrs={"placeholder": "@namapengguna"}),
+            "facebook": forms.TextInput(attrs={"placeholder": "Nama pengguna Facebook"}),
+            "photo": forms.FileInput(attrs={"accept": "image/*"}),
+        }
+
+    def clean_photo(self):
+        photo = self.cleaned_data.get("photo")
+        if isinstance(photo, UploadedFile) and photo.size > MAX_PROFILE_PHOTO_SIZE:
+            raise ValidationError("Ukuran foto maksimal 4 MB.")
+        return photo
+
+
+class NotificationPreferencesForm(forms.ModelForm):
+    class Meta:
+        model = Profile
+        fields = (
+            "notify_transaction_invites",
+            "notify_condition_changes",
+            "notify_transaction_status",
+            "notify_new_login",
+        )
+
+
+class ProfilePasswordChangeForm(PasswordChangeForm):
+    error_messages = {
+        **PasswordChangeForm.error_messages,
+        "password_incorrect": "Kata sandi saat ini tidak benar. Coba lagi.",
+        "password_mismatch": "Konfirmasi kata sandi tidak cocok.",
+    }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["old_password"].label = "Kata sandi saat ini"
+        self.fields["old_password"].error_messages["required"] = (
+            "Kata sandi saat ini wajib diisi."
+        )
+        self.fields["new_password1"].label = "Kata sandi baru"
+        self.fields["new_password1"].error_messages["required"] = (
+            "Kata sandi baru wajib diisi."
+        )
+        self.fields["new_password1"].help_text = (
+            "Gunakan minimal 8 karakter dan jangan memakai kata sandi umum."
+        )
+        self.fields["new_password2"].label = "Ulangi kata sandi baru"
+        self.fields["new_password2"].error_messages["required"] = (
+            "Konfirmasi kata sandi wajib diisi."
+        )
+        self.fields["new_password2"].help_text = "Masukkan kembali kata sandi baru yang sama."
+
+    def validate_password_for_user(self, user, password_field_name="new_password2"):
+        password = self.cleaned_data.get(password_field_name)
+        if not password:
+            return
+        try:
+            password_validation.validate_password(password, user)
+        except ValidationError as error:
+            for item in error.error_list:
+                message = PASSWORD_ERROR_MESSAGES.get(item.code, item.message)
+                self.add_error(password_field_name, message)

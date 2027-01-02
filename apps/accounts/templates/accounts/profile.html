@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load static %}
+{% block lang %}id{% endblock %}
+{% block title %}Profil saya — PastiAman{% endblock %}
+{% block extra_head %}
+<link rel="icon" href="{% static 'images/landing/monogram.svg' %}">
+<link rel="stylesheet" href="{% static 'css/homepage-tailwind.css' %}">
+<link rel="stylesheet" href="{% static 'css/profile-tailwind.css' %}">
+{% endblock %}
+{% block content %}
+{% include "core/homepage/_nav.html" %}
+<main class="profile-shell">
+    {% include "accounts/_profile_sidebar.html" %}
+
+    <section class="profile-content">
+        <div class="profile-title-row">
+            <h1>Profil saya</h1>
+            <a class="profile-primary-button" href="{% url 'accounts:profile-edit' %}">
+                <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 4 4 4M4 20l4-.8L19.5 7.7a2.1 2.1 0 0 0-3-3L5 16.2 4 20Z"/></svg> Edit profil
+            </a>
+        </div>
+        {% for message in messages %}
+            <p class="profile-success" role="status">{{ message }}</p>
+        {% endfor %}
+
+        <section class="profile-card" aria-labelledby="personal-heading">
+            <h2 id="personal-heading">Informasi pribadi</h2>
+            <dl class="profile-details">
+                <div><dt>Nama lengkap</dt><dd>{{ display_name }}</dd></div>
+                <div><dt>Nama pengguna</dt><dd>{{ request.user.username }}</dd></div>
+                <div><dt>Email</dt><dd>{{ request.user.email|default:"Belum ditambahkan" }}</dd></div>
+                <div><dt>Domisili</dt><dd>{{ profile.domicile|default:"Belum ditambahkan" }}</dd></div>
+            </dl>
+        </section>
+
+        <section class="profile-card" aria-labelledby="contacts-heading">
+            <h2 id="contacts-heading">Kontak jual beli</h2>
+            <dl class="profile-contacts">
+                <div>
+                    <dt>WhatsApp</dt>
+                    {% if profile.whatsapp %}<dd>{{ profile.whatsapp }}</dd>{% else %}<dd>Belum ditambahkan</dd>{% endif %}
+                </div>
+                <div><dt>Instagram</dt><dd>{{ profile.instagram|default:"Belum ditambahkan" }}</dd></div>
+                <div><dt>Facebook</dt><dd>{{ profile.facebook|default:"Belum ditambahkan" }}</dd></div>
+            </dl>
+        </section>
+    </section>
+</main>
+<footer class="profile-footer">
+    <a href="{% url 'homepage' %}">Beranda</a>
+    <span>© 2026 PastiAman</span>
+</footer>
+{% endblock %}

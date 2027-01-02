@@ -1,10 +1,23 @@
 from django.contrib import messages
-from django.contrib.auth import login, logout
+from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from .forms import LoginForm, RegisterForm
+from .forms import (
+    LoginForm,
+    NotificationPreferencesForm,
+    ProfileAccountForm,
+    ProfilePasswordChangeForm,
+    ProfileForm,
+    RegisterForm,
+)
+from .models import Profile
+from .services import send_login_notification
+
+User = get_user_model()
 
 
 def _login_redirect(request):
@@ -33,6 +46,7 @@ def login_view(request):
             else:
                 request.session.set_expiry(0)
 
+            send_login_notification(form.user)
             return _login_redirect(request)
 
     return render(request, "accounts/login.html", {"form": form})
@@ -59,3 +73,118 @@ def logout_view(request):
         logout(request)
 
     return redirect("landing")
+
+
+def _profile_context(user, profile):
+    display_name = user.get_full_name().strip() or user.get_username()
+    month_names = (
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+    )
+    joined = user.date_joined
+    return {
+        "display_name": display_name,
+        "profile": profile,
+        "joined_label": f"{month_names[joined.month - 1]} {joined.year}",
+    }
+
+
+@login_required
+def profile_view(request):
+    profile = Profile.objects.filter(user=request.user).first()
+    if profile is None:
+        profile = Profile(user=request.user)
+    return render(
+        request,
+        "accounts/profile.html",
+        _profile_context(request.user, profile),
+    )
+
+
+@login_required
+def profile_edit_view(request):
+    if request.method == "POST":
+        with transaction.atomic():
+            profile, profile_created = Profile.objects.get_or_create(
+                user=request.user
+            )
+            user_instance = User.objects.get(pk=request.user.pk)
+            user_form = ProfileAccountForm(request.POST, instance=user_instance)
+            profile_form = ProfileForm(
+                request.POST,
+                request.FILES,
+                instance=profile,
+            )
+
+            user_valid = user_form.is_valid()
+            profile_valid = profile_form.is_valid()
+            if user_valid and profile_valid:
+                user_form.save()
+                profile_form.save()
+                messages.success(request, "Perubahan profil berhasil disimpan.")
+                return redirect("accounts:profile")
+
+            if profile_created:
+                profile.delete()
+                display_profile = Profile(user=request.user)
+            else:
+                display_profile = Profile.objects.get(pk=profile.pk)
+    else:
+        display_profile = Profile.objects.filter(user=request.user).first()
+        if display_profile is None:
+            display_profile = Profile(user=request.user)
+        user_form = ProfileAccountForm(instance=request.user)
+        profile_form = ProfileForm(instance=display_profile)
+
+    context = _profile_context(request.user, display_profile)
+    context.update({"user_form": user_form, "profile_form": profile_form})
+    return render(request, "accounts/profile_edit.html", context)
+
+
+@login_required
+def profile_settings_view(request):
+    action = request.POST.get("action") if request.method == "POST" else None
+
+    if action == "notifications":
+        password_form = ProfilePasswordChangeForm(user=request.user)
+        with transaction.atomic():
+            profile, profile_created = Profile.objects.get_or_create(
+                user=request.user
+            )
+            notification_form = NotificationPreferencesForm(
+                request.POST, instance=profile
+            )
+            if notification_form.is_valid():
+                notification_form.save()
+                messages.success(request, "Pengaturan notifikasi berhasil disimpan.")
+                return redirect("accounts:profile-settings")
+            if profile_created:
+                profile.delete()
+                display_profile = Profile(user=request.user)
+            else:
+                display_profile = Profile.objects.get(pk=profile.pk)
+    else:
+        if action == "password":
+            password_form = ProfilePasswordChangeForm(
+                user=request.user, data=request.POST
+            )
+            if password_form.is_valid():
+                user = password_form.save()
+                update_session_auth_hash(request, user)
+                messages.success(request, "Kata sandi berhasil diperbarui.")
+                return redirect("accounts:profile-settings")
+        else:
+            password_form = ProfilePasswordChangeForm(user=request.user)
+
+        display_profile = Profile.objects.filter(user=request.user).first()
+        if display_profile is None:
+            display_profile = Profile(user=request.user)
+        notification_form = NotificationPreferencesForm(instance=display_profile)
+
+    context = _profile_context(request.user, display_profile)
+    context.update({
+        "active_page": "settings",
+        "notification_form": notification_form,
+        "password_form": password_form,
+    })
+    return render(request, "accounts/profile_settings.html", context)

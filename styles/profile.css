@@ -1,0 +1,75 @@
+@import "tailwindcss" source(none);
+@import "./theme.css";
+@source "../apps/accounts/templates/accounts/profile*.html";
+@source "../apps/accounts/templates/accounts/_profile_sidebar.html";
+@source "../apps/accounts/forms.py";
+
+@layer components {
+    .profile-shell {
+        @apply mx-auto grid w-[min(90%,1980px)] grid-cols-[minmax(280px,540px)_minmax(0,1fr)] gap-[clamp(28px,3.4vw,76px)] py-[clamp(40px,3.2vw,72px)]
+            max-laptop:w-[92%] max-tablet:grid-cols-1 max-tablet:gap-8 max-phone:w-[calc(100%-32px)] max-phone:py-7;
+    }
+
+    .profile-sidebar, .profile-card {
+        @apply overflow-hidden rounded-[26px] border border-[#dbe5f2] bg-white shadow-[0_8px_24px_rgba(16,31,56,.05)];
+    }
+
+    .profile-sidebar { @apply self-start pb-7; }
+    .profile-cover {
+        @apply h-[174px] bg-[#eaf5ff] bg-[url('../images/homepage/hero.webp')] bg-cover bg-center;
+    }
+    .profile-avatar {
+        @apply relative -mt-[76px] ml-8 size-[132px] rounded-full border-[6px] border-white object-cover max-phone:ml-5 max-phone:size-[108px] max-phone:-mt-[58px];
+    }
+    .profile-summary { @apply px-8 pt-5 max-phone:px-5; }
+    .profile-summary h2 { @apply text-[clamp(25px,2vw,38px)]; }
+    .profile-summary p { @apply mt-1 text-[#61738f]; }
+    .profile-menu { @apply mt-7 px-5; }
+    .profile-menu a, .profile-logout {
+        @apply flex min-h-[64px] w-full items-center gap-3 rounded-2xl px-5 text-left text-lg font-semibold text-[#455a78] transition;
+    }
+    .profile-menu a:hover { @apply text-brand; }
+    .profile-menu .profile-menu-active { @apply bg-[#eaf2ff] text-brand; }
+    .profile-menu-divider { @apply mx-3 my-3 border-t border-[#dbe5f2]; }
+    .profile-logout { @apply text-[#ce3443] hover:bg-[#fff2f3]; }
+    .profile-title-row { @apply mb-7 flex items-center justify-between gap-4 max-phone:items-start max-phone:flex-col; }
+    .profile-title-row h1 { @apply text-[clamp(34px,3vw,58px)]; }
+    .profile-primary-button, .profile-secondary-button {
+        @apply inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl px-6 text-base font-bold transition;
+    }
+    .profile-primary-button { @apply bg-brand text-white shadow-[0_8px_18px_rgba(20,84,236,.2)] hover:bg-[#1048cc]; }
+    .profile-secondary-button { @apply border border-[#b9cbed] bg-white text-brand hover:bg-[#f4f8ff]; }
+    .profile-content { @apply min-w-0; }
+    .profile-card { @apply mb-7 p-[clamp(24px,2vw,42px)] max-phone:rounded-[20px] max-phone:p-5; }
+    .profile-card h2 { @apply mb-7 text-[clamp(23px,1.8vw,34px)]; }
+    .profile-details, .profile-contacts { @apply grid grid-cols-2 gap-x-8 gap-y-7 max-phone:grid-cols-1 max-phone:gap-5; }
+    .profile-details dt, .profile-contacts dt { @apply mb-1 text-[15px] font-medium text-[#61738f]; }
+    .profile-details dd, .profile-contacts dd { @apply m-0 break-words text-lg font-semibold text-ink; }
+    .profile-card-heading { @apply mb-7 flex items-center justify-between gap-4; }
+    .profile-card-heading h2 { @apply mb-0; }
+    .profile-photo-control { @apply cursor-pointer font-semibold text-brand; }
+    .profile-form-grid { @apply grid grid-cols-2 gap-x-6 gap-y-5 max-phone:grid-cols-1; }
+    .profile-field { @apply min-w-0; }
+    .profile-field > label { @apply mb-2 block text-base font-semibold text-ink; }
+    .profile-field input:not([type="file"]):not([type="checkbox"]) {
+        @apply min-h-[54px] w-full rounded-xl border border-[#c6d4e7] bg-white px-4 text-base text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-[#1454ec]/10 disabled:bg-[#f4f7fb] disabled:text-[#61738f];
+    }
+    .profile-field input[type="file"] { @apply block w-full text-sm text-[#61738f] file:mr-4 file:rounded-xl file:border-0 file:bg-[#eaf2ff] file:px-4 file:py-3 file:font-semibold file:text-brand; }
+    .profile-photo-field { @apply mt-6; }
+    .profile-help { @apply mt-2 text-sm text-[#61738f]; }
+    .profile-error, .profile-form-errors { @apply mt-2 text-sm font-semibold text-[#c62e3d]; }
+    .profile-form-errors ul { @apply m-0 list-none p-0; }
+    .profile-form-actions { @apply flex justify-end gap-3 max-phone:flex-col-reverse; }
+    .profile-form-actions > * { @apply max-phone:w-full; }
+    .settings-form { @apply divide-y divide-[#dbe5f2]; }
+    .settings-toggle-row { @apply flex cursor-pointer items-center justify-between gap-5 py-5 first:pt-0 last:pb-0 max-phone:items-start; }
+    .settings-toggle-copy { @apply grid gap-1; }
+    .settings-toggle-title { @apply font-semibold text-ink; }
+    .settings-toggle-description { @apply text-sm text-[#61738f]; }
+    .settings-toggle-row input[type="checkbox"] { @apply relative mt-1 h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-[#a6b8d2] transition before:absolute before:left-1 before:top-1 before:size-5 before:rounded-full before:bg-white before:transition checked:bg-brand checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand; }
+    .settings-save { @apply mt-5; }
+    .settings-password-form { @apply grid gap-5; }
+    .settings-password-form ul { @apply ml-4 list-disc text-sm text-[#61738f]; }
+    .profile-success { @apply mb-5 rounded-xl bg-[#eaf8f0] px-5 py-3 font-semibold text-[#087748]; }
+    .profile-footer { @apply flex items-center justify-center gap-8 border-t border-[#dbe5f2] bg-[#f5f9ff] px-5 py-7 text-sm text-[#61738f] max-phone:flex-wrap max-phone:gap-4; }
+}
