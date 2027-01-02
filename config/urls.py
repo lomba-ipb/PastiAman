@@ -26,6 +26,7 @@ urlpatterns = [
     path('beranda/', homepage, name='homepage'),
     path("akun/", include("apps.accounts.urls")),
     path("transaksi/", include("apps.deals.urls")),
+    path("bukti/", include("apps.evidence.urls")),
     path('admin/', admin.site.urls),
 ]
 
