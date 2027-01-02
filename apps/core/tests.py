@@ -184,3 +184,25 @@ class HomepageTests(TestCase):
             self.assertContains(response, text)
         self.assertContains(response, f'href="{reverse("deals:create")}?role=buyer"')
         self.assertContains(response, 'href="#top"')
+
+    def test_user_transactions_avoid_n_plus_one_and_hardcoded_shoes_image(self):
+        from apps.deals.models import DealRole
+        from apps.deals.services import create_deal, create_revision
+
+        deal1, _ = create_deal(
+            actor=self.user, creator_role=DealRole.SELLER, item_name="Kamera v1"
+        )
+        create_revision(deal=deal1, actor=self.user, item_name="Kamera v2")
+        for idx in range(3):
+            create_deal(
+                actor=self.user,
+                creator_role=DealRole.SELLER,
+                item_name=f"Jaket {idx}",
+            )
+
+        self.client.force_login(self.user)
+        with self.assertNumQueries(4):
+            response = self.client.get(reverse("homepage"))
+
+        self.assertContains(response, "Kamera v2")
+        self.assertNotContains(response, "shoes.webp")

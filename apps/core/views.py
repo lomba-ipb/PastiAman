@@ -56,7 +56,8 @@ def _user_transactions(user):
     )
     items = []
     for deal in deals:
-        rev = deal.latest_revision
+        revisions = list(deal.revisions.all())
+        rev = revisions[-1] if revisions else None
         role = "seller" if deal.seller_id == user.id else "buyer"
         partner_user = deal.buyer if role == "seller" else deal.seller
         partner = (
@@ -67,7 +68,7 @@ def _user_transactions(user):
         items.append({
             "name": rev.item_name if rev else "Transaksi baru",
             "price": _format_price(rev.price) if rev else "Harga belum dicatat",
-            "image": "shoes",
+            "image": "",
             "role": role,
             "partner": partner,
             "updated": timezone.localtime(deal.updated_at).strftime("%d %b %Y, %H:%M"),

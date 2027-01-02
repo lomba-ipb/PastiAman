@@ -1,8 +1,14 @@
 {% load static %}
 <li data-role="{{ item.role }}" class="relative overflow-hidden rounded-[22px] bg-white shadow-[0_4px_14px_#163d700d] transition hover:shadow-[0_8px_22px_#163d701a]
     max-phone:flex max-phone:min-h-[132px] max-phone:items-center max-phone:gap-[9px] max-phone:rounded-[18px] max-phone:p-3">
+    {% if item.image %}
     <img class="aspect-[400/202] w-full object-cover max-phone:h-[92px] max-phone:w-[min(30vw,116px)] max-phone:rounded-xl" alt=""
          src="{% static 'images/homepage/'|add:item.image|add:'.webp' %}" width="1000" height="504">
+    {% else %}
+    <div class="grid aspect-[400/202] w-full shrink-0 place-items-center bg-[#edf4ff] max-phone:h-[92px] max-phone:w-[min(30vw,116px)] max-phone:rounded-xl" aria-hidden="true">
+        <img class="size-8 opacity-55 max-phone:size-6" src="{% static 'images/homepage/package.svg' %}" alt="">
+    </div>
+    {% endif %}
     <span class="absolute top-[13px] max-phone:hidden left-3 flex min-h-8 items-center gap-1.5 rounded-full bg-white px-2.5
                  text-sm font-semibold tracking-[-.1px] shadow-[0_2px_6px_#163d700f]">
         {% if item.role == "seller" %}
