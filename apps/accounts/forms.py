@@ -251,6 +251,7 @@ class NotificationPreferencesForm(forms.ModelForm):
 class ProfilePasswordChangeForm(PasswordChangeForm):
     error_messages = {
         **PasswordChangeForm.error_messages,
+        "password_incorrect": "Kata sandi saat ini tidak benar. Coba lagi.",
         "password_mismatch": "Konfirmasi kata sandi tidak cocok.",
     }
 
@@ -259,9 +260,6 @@ class ProfilePasswordChangeForm(PasswordChangeForm):
         self.fields["old_password"].label = "Kata sandi saat ini"
         self.fields["old_password"].error_messages["required"] = (
             "Kata sandi saat ini wajib diisi."
-        )
-        self.error_messages["password_incorrect"] = (
-            "Kata sandi saat ini tidak benar. Coba lagi."
         )
         self.fields["new_password1"].label = "Kata sandi baru"
         self.fields["new_password1"].error_messages["required"] = (

@@ -143,41 +143,43 @@ def profile_edit_view(request):
 
 @login_required
 def profile_settings_view(request):
-    if request.method == "POST":
+    action = request.POST.get("action") if request.method == "POST" else None
+
+    if action == "notifications":
+        password_form = ProfilePasswordChangeForm(user=request.user)
         with transaction.atomic():
             profile, profile_created = Profile.objects.get_or_create(
                 user=request.user
             )
-            display_profile = Profile.objects.get(pk=profile.pk)
-            notification_form = NotificationPreferencesForm(instance=profile)
-            password_form = ProfilePasswordChangeForm(user=request.user)
-
-            if request.POST.get("action") == "notifications":
-                notification_form = NotificationPreferencesForm(
-                    request.POST, instance=profile
-                )
-                if notification_form.is_valid():
-                    notification_form.save()
-                    messages.success(request, "Pengaturan notifikasi berhasil disimpan.")
-                    return redirect("accounts:profile-settings")
-            elif request.POST.get("action") == "password":
-                password_form = ProfilePasswordChangeForm(
-                    user=request.user, data=request.POST
-                )
-                if password_form.is_valid():
-                    user = password_form.save()
-                    update_session_auth_hash(request, user)
-                    messages.success(request, "Kata sandi berhasil diperbarui.")
-                    return redirect("accounts:profile-settings")
+            notification_form = NotificationPreferencesForm(
+                request.POST, instance=profile
+            )
+            if notification_form.is_valid():
+                notification_form.save()
+                messages.success(request, "Pengaturan notifikasi berhasil disimpan.")
+                return redirect("accounts:profile-settings")
             if profile_created:
                 profile.delete()
                 display_profile = Profile(user=request.user)
+            else:
+                display_profile = Profile.objects.get(pk=profile.pk)
     else:
+        if action == "password":
+            password_form = ProfilePasswordChangeForm(
+                user=request.user, data=request.POST
+            )
+            if password_form.is_valid():
+                user = password_form.save()
+                update_session_auth_hash(request, user)
+                messages.success(request, "Kata sandi berhasil diperbarui.")
+                return redirect("accounts:profile-settings")
+        else:
+            password_form = ProfilePasswordChangeForm(user=request.user)
+
         display_profile = Profile.objects.filter(user=request.user).first()
         if display_profile is None:
             display_profile = Profile(user=request.user)
         notification_form = NotificationPreferencesForm(instance=display_profile)
-        password_form = ProfilePasswordChangeForm(user=request.user)
 
     context = _profile_context(request.user, display_profile)
     context.update({

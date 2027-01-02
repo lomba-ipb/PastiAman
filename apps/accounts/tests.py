@@ -1,4 +1,5 @@
 from io import BytesIO
+import os
 import tempfile
 import smtplib
 from unittest.mock import PropertyMock, patch
@@ -9,10 +10,12 @@ from django.contrib.auth.models import AnonymousUser
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile, UploadedFile
 from django.db import IntegrityError
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.contrib.messages import get_messages
 from PIL import Image
+
+from config import settings as project_settings
 
 from .forms import ProfileAccountForm, ProfilePasswordChangeForm
 from .models import Profile
@@ -104,6 +107,7 @@ class ProfilePageTests(TestCase):
 
         self.assertTemplateUsed(response, "accounts/profile_edit.html")
         self.assertContains(response, "Simpan perubahan")
+        self.assertContains(response, "maksimal 4 MB.")
         self.assertTrue(response.context["user_form"].fields["email"].disabled)
 
     def test_profile_and_password_forms_use_indonesian_required_messages(self):
@@ -124,6 +128,10 @@ class ProfilePageTests(TestCase):
         self.assertIn("Konfirmasi kata sandi wajib diisi.", password_form.errors["new_password2"])
 
     def test_password_change_localizes_mismatch_and_weak_password_errors(self):
+        self.assertEqual(
+            ProfilePasswordChangeForm.error_messages["password_incorrect"],
+            "Kata sandi saat ini tidak benar. Coba lagi.",
+        )
         mismatch_form = ProfilePasswordChangeForm(
             user=self.user,
             data={
@@ -393,6 +401,7 @@ class ProfilePageTests(TestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("PastiAmanBaru123!"))
         self.assertIn("_auth_user_id", self.client.session)
+        self.assertFalse(Profile.objects.filter(user=self.user).exists())
 
     def test_profile_settings_rejects_wrong_current_password(self):
         self.client.force_login(self.user)
@@ -411,6 +420,7 @@ class ProfilePageTests(TestCase):
         self.assertContains(response, "Kata sandi saat ini tidak benar")
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("PastiAman123!"))
+        self.assertFalse(Profile.objects.filter(user=self.user).exists())
 
     def test_homepage_account_menu_links_to_profile_and_settings(self):
         self.client.force_login(self.user)
@@ -729,3 +739,63 @@ class RegisterViewTests(TestCase):
         self.assertRedirects(
             response, self.homepage_url, fetch_redirect_response=False
         )
+
+
+class MailerSettingsTests(SimpleTestCase):
+    def test_build_default_mailer_strips_smtp_env_vars(self):
+        with patch.dict(
+            os.environ,
+            {
+                "EMAIL_BACKEND": "  django.core.mail.backends.smtp.EmailBackend  ",
+                "EMAIL_HOST": "  smtp.example.com  ",
+                "EMAIL_PORT": " 465 ",
+                "EMAIL_TIMEOUT": " 8 ",
+                "EMAIL_USE_TLS": " false ",
+            },
+            clear=False,
+        ):
+            mailer = project_settings._build_default_mailer()
+
+        self.assertEqual(
+            mailer["BACKEND"], "django.core.mail.backends.smtp.EmailBackend"
+        )
+        self.assertEqual(mailer["OPTIONS"]["host"], "smtp.example.com")
+        self.assertEqual(mailer["OPTIONS"]["port"], 465)
+        self.assertEqual(mailer["OPTIONS"]["timeout"], 8)
+        self.assertFalse(mailer["OPTIONS"]["use_tls"])
+
+    def test_build_default_mailer_falls_back_for_blank_env_vars(self):
+        with patch.dict(
+            os.environ,
+            {
+                "EMAIL_BACKEND": "   ",
+            },
+            clear=False,
+        ):
+            console_mailer = project_settings._build_default_mailer()
+
+        self.assertEqual(
+            console_mailer,
+            {
+                "BACKEND": "django.core.mail.backends.console.EmailBackend",
+                "OPTIONS": {},
+            },
+        )
+
+        with patch.dict(
+            os.environ,
+            {
+                "EMAIL_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+                "EMAIL_HOST": "   ",
+                "EMAIL_PORT": "   ",
+                "EMAIL_TIMEOUT": "   ",
+                "EMAIL_USE_TLS": "   ",
+            },
+            clear=False,
+        ):
+            smtp_mailer = project_settings._build_default_mailer()
+
+        self.assertEqual(smtp_mailer["OPTIONS"]["host"], "localhost")
+        self.assertEqual(smtp_mailer["OPTIONS"]["port"], 587)
+        self.assertEqual(smtp_mailer["OPTIONS"]["timeout"], 5)
+        self.assertTrue(smtp_mailer["OPTIONS"]["use_tls"])

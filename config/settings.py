@@ -170,23 +170,28 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 
 
 # Django 6.1 mailer configuration. EMAIL_* are environment variable names only.
-mailer_backend = os.getenv("EMAIL_BACKEND") or "django.core.mail.backends.console.EmailBackend"
-mailer_options = {}
-if mailer_backend == "django.core.mail.backends.smtp.EmailBackend":
-    mailer_options = {
-        "host": os.getenv("EMAIL_HOST") or "localhost",
-        "port": int(os.getenv("EMAIL_PORT") or "587"),
-        "username": os.getenv("EMAIL_HOST_USER") or "",
-        "password": os.getenv("EMAIL_HOST_PASSWORD") or "",
-        "use_tls": (os.getenv("EMAIL_USE_TLS") or "true").strip().lower()
-        in {"true", "1", "yes"},
-        "timeout": int(os.getenv("EMAIL_TIMEOUT") or "5"),
-    }
+def _build_default_mailer():
+    backend = (
+        os.getenv("EMAIL_BACKEND", "").strip()
+        or "django.core.mail.backends.console.EmailBackend"
+    )
+    options = {}
+    if backend == "django.core.mail.backends.smtp.EmailBackend":
+        options = {
+            "host": os.getenv("EMAIL_HOST", "").strip() or "localhost",
+            "port": int(os.getenv("EMAIL_PORT", "").strip() or "587"),
+            "username": os.getenv("EMAIL_HOST_USER") or "",
+            "password": os.getenv("EMAIL_HOST_PASSWORD") or "",
+            "use_tls": (os.getenv("EMAIL_USE_TLS", "").strip() or "true").lower()
+            in {"true", "1", "yes"},
+            "timeout": int(os.getenv("EMAIL_TIMEOUT", "").strip() or "5"),
+        }
+    return {"BACKEND": backend, "OPTIONS": options}
+
 
 MAILERS = {
-    "default": {
-        "BACKEND": mailer_backend,
-        "OPTIONS": mailer_options,
-    },
+    "default": _build_default_mailer(),
 }
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL") or "PastiAman <noreply@localhost>"
+DEFAULT_FROM_EMAIL = (
+    os.getenv("DEFAULT_FROM_EMAIL", "").strip() or "PastiAman <noreply@localhost>"
+)
