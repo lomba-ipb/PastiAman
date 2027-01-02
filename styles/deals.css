@@ -2,6 +2,8 @@
 @import "./theme.css";
 @source "../apps/deals/templates/deals/*.html";
 @source "../apps/deals/forms.py";
+@source "../apps/evidence/templates/evidence/*.html";
+@source "../static/js/evidence-upload.js";
 
 @layer base {
     h1, h2, h3 {
@@ -47,5 +49,67 @@
     .deal-btn-secondary {
         @apply inline-flex items-center justify-center rounded-full border border-[#b0cafa] bg-white px-5 py-2.5
             text-sm font-semibold text-brand transition hover:bg-[#f0f5ff];
+    }
+
+    .evidence-card {
+        @apply rounded-[22px] border border-[#dfe6f0] bg-white p-5 shadow-[0_4px_14px_rgba(22,61,112,0.05)] tablet:p-7;
+    }
+
+    .evidence-slot {
+        @apply relative overflow-hidden rounded-[16px] border-[1.4px] border-dashed border-[#91afe0] bg-[#f5f9ff]
+            transition hover:border-brand hover:bg-[#edf4ff];
+    }
+
+    .evidence-slot[data-state="saved"] {
+        @apply border-solid border-[#dfe6f0] bg-white;
+    }
+
+    .evidence-slot[data-state="uploading"] {
+        @apply border-solid border-brand/50 bg-[#edf4ff];
+    }
+
+    .evidence-slot[data-state="failed"] {
+        @apply border-solid border-[#d97706]/50 bg-[#4b5d75];
+    }
+
+    .evidence-slot[data-state="failed"] [data-slot-preview] {
+        @apply opacity-45;
+    }
+
+    .evidence-pill {
+        @apply inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-ink
+            shadow-[0_4px_7px_rgba(22,61,112,0.1)];
+    }
+
+    .evidence-pill-danger {
+        @apply inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-[#904e02]
+            shadow-[0_4px_7px_rgba(22,61,112,0.1)];
+    }
+
+    .evidence-alert-amber {
+        @apply rounded-[16px] bg-[#fff4db] p-4 text-sm text-ink tablet:p-5;
+    }
+
+    .evidence-alert-info {
+        @apply rounded-[16px] bg-[#f3f7fd] p-4 text-sm text-ink;
+    }
+
+    .evidence-icon-ok {
+        @apply grid size-9 shrink-0 place-items-center rounded-[15px] bg-[#e5f8f2] tablet:size-[42px];
+    }
+
+    .evidence-icon-brand {
+        @apply grid size-9 shrink-0 place-items-center rounded-[15px] bg-[#eaf2ff] tablet:size-[42px];
+    }
+
+    .evidence-btn-primary {
+        @apply inline-flex h-[50px] items-center justify-center gap-2 rounded-[14px] bg-brand px-5 text-[15px]
+            font-bold text-white shadow-[0_4px_10px_rgba(22,61,112,0.18)] transition hover:bg-[#1348b2]
+            disabled:cursor-not-allowed disabled:opacity-60 tablet:h-[52px] tablet:text-[16px];
+    }
+
+    .evidence-btn-secondary {
+        @apply inline-flex h-[46px] items-center justify-center gap-2 rounded-[14px] border border-[#cbd5e1]
+            bg-white px-4 text-[14.5px] font-semibold text-brand transition hover:bg-[#f5f9ff] tablet:h-[50px];
     }
 }
