@@ -46,8 +46,12 @@ from apps.deals.services import (
     mark_shipped,
 )
 from apps.evidence.angles import get_angle_label
-from apps.evidence.permissions import PRESELL_UPLOAD_STATUSES
-from apps.evidence.selectors import get_presell_evidence_slots
+from apps.evidence.permissions import POSTSELL_UPLOAD_STATUSES, PRESELL_UPLOAD_STATUSES
+from apps.evidence.selectors import (
+    get_delivery_comparison_slots,
+    get_postsell_evidence_slots,
+    get_presell_evidence_slots,
+)
 
 TRANSITION_ACTIONS = {
     "ship": (mark_shipped, "Pengiriman berhasil dicatat."),
@@ -219,6 +223,25 @@ def deal_detail(request, deal_id):
             or any(q.revision_id == revision.pk for q in questions)
         )
     )
+    show_postsell_evidence = (
+        deal.status in {DealStatus.DELIVERED, DealStatus.COMPLETED, DealStatus.DISPUTED}
+        and deal.locked_revision is not None
+    )
+    postsell_evidence = (
+        get_postsell_evidence_slots(deal=deal, actor=request.user)
+        if show_postsell_evidence
+        else None
+    )
+    delivery_comparison_slots = (
+        get_delivery_comparison_slots(deal=deal, actor=request.user)
+        if show_postsell_evidence
+        else ()
+    )
+    can_upload_postsell_photos = (
+        is_buyer
+        and deal.status in POSTSELL_UPLOAD_STATUSES
+        and deal.locked_revision is not None
+    )
 
     return render(
         request,
@@ -271,6 +294,9 @@ def deal_detail(request, deal_id):
             "cover_photo_label": get_angle_label(cover_photo.angle) if cover_photo else "",
             "can_manage_presell_photos": can_manage_presell_photos,
             "presell_change_creates_revision": presell_change_creates_revision,
+            "postsell_evidence": postsell_evidence,
+            "delivery_comparison_slots": delivery_comparison_slots,
+            "can_upload_postsell_photos": can_upload_postsell_photos,
         },
     )
 
