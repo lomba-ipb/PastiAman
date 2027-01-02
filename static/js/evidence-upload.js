@@ -32,17 +32,19 @@
     }
 
     function showSlotPreview(slotEl, url, altText) {
-        let img = slotEl.querySelector("[data-slot-preview]");
+        const host = slotEl.querySelector("[data-slot-media]") || slotEl;
+        let img = host.querySelector("[data-slot-preview]");
         if (!img) {
             img = document.createElement("img");
             img.setAttribute("data-slot-preview", "");
             img.className = "h-full w-full object-cover";
-            slotEl.prepend(img);
+            img.onerror = () => img.classList.add("hidden");
+            host.prepend(img);
         }
         img.src = url;
         img.alt = altText || "Pratinjau foto barang";
         img.classList.remove("hidden");
-        const empty = slotEl.querySelector("[data-slot-empty]");
+        const empty = host.querySelector("[data-slot-empty]");
         if (empty) empty.classList.add("hidden");
     }
 
