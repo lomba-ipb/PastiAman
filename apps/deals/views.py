@@ -2,6 +2,7 @@ from urllib.parse import urlparse
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -22,7 +23,12 @@ from apps.deals.models import (
     DealRole,
     DealStatus,
 )
-from apps.deals.permissions import DealError, DealPermissionError, require_participant
+from apps.deals.permissions import (
+    DealError,
+    DealPermissionError,
+    require_participant,
+    require_revision_author,
+)
 from apps.deals.services import (
     CANCELLABLE_STATUSES,
     EDITABLE_STATUSES,
@@ -215,7 +221,10 @@ def deal_detail(request, deal_id):
             "can_ask": deal.status == DealStatus.REVIEWING and revision is not None,
             "can_answer": deal.status == DealStatus.REVIEWING,
             "can_approve": (
-                deal.status in INVITABLE_STATUSES
+                (
+                    deal.status == DealStatus.REVIEWING
+                    or (deal.status == DealStatus.DRAFT and is_seller)
+                )
                 and revision is not None
                 and role not in approved_roles
                 and not has_open_questions
@@ -277,8 +286,7 @@ def invite_detail(request, token):
 
     if request.method == "POST":
         if not request.user.is_authenticated:
-            login_url = reverse("accounts:login")
-            return redirect(f"{login_url}?next={request.path}")
+            return redirect_to_login(request.get_full_path(), reverse("accounts:login"))
         try:
             deal = accept_invitation(token=token, actor=request.user)
         except DealError as exc:
@@ -334,7 +342,7 @@ def invite_detail(request, token):
 def deal_create_revision(request, deal_id):
     deal = get_object_or_404(Deal, pk=deal_id)
     try:
-        require_participant(deal, request.user)
+        require_revision_author(deal, request.user)
         form = DealRevisionForm(request.POST)
         if not form.is_valid():
             messages.error(request, "Periksa kembali detail kondisi barang.")

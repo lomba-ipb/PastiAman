@@ -87,7 +87,10 @@ class DealModelTests(TestCase):
         v1 = ConditionRevision.objects.create(
             deal=deal, version=1, item_name="Nike AF1", created_by=self.rani
         )
-        Approval.objects.create(revision=v1, user=self.rani, role=DealRole.SELLER)
+        seller_approval = Approval.objects.create(
+            revision=v1, user=self.rani, role=DealRole.SELLER
+        )
+        self.assertFalse(seller_approval.acknowledged_limitations)
         self.assertFalse(v1.is_mutually_approved())
 
         Approval.objects.create(revision=v1, user=self.bima, role=DealRole.BUYER)

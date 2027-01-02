@@ -105,6 +105,11 @@ class DealRoomActionViewTests(TestCase):
             {"item_name": "Diubah pembeli"},
         )
         self.assertEqual(buyer_rev.status_code, 403)
+        buyer_invalid_rev = self.client.post(
+            reverse("deals:create_revision", args=[self.deal.id]),
+            {},
+        )
+        self.assertEqual(buyer_invalid_rev.status_code, 403)
 
         self.client.force_login(self.rani)
         rev_resp = self.client.post(
@@ -223,3 +228,25 @@ class DealRoomActionViewTests(TestCase):
         self.assertContains(rejected, "hanya bisa dijawab saat tahap peninjauan")
         question.refresh_from_db()
         self.assertFalse(question.is_answered)
+
+    def test_cross_deal_question_id_returns_404(self):
+        other_deal, other_v1 = create_deal(
+            actor=self.outsider, creator_role=DealRole.SELLER, item_name="Barang Lain"
+        )
+        other_inv = issue_invitation(deal=other_deal, actor=self.outsider)
+        other_deal = accept_invitation(token=other_inv.token, actor=self.bima)
+        other_q = DealQuestion.objects.create(
+            deal=other_deal,
+            revision=other_v1,
+            asked_by=self.bima,
+            question_text="Ada kartu garansi?",
+        )
+
+        self.client.force_login(self.rani)
+        resp = self.client.post(
+            reverse("deals:answer_question", args=[self.deal.id, other_q.pk]),
+            {"answer_text": "Jawaban lintas transaksi"},
+        )
+        self.assertEqual(resp.status_code, 404)
+        other_q.refresh_from_db()
+        self.assertFalse(other_q.is_answered)

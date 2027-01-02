@@ -1,4 +1,4 @@
-from apps.deals.models import DealRole
+from apps.deals.models import DealRole, DealStatus
 
 
 class DealError(Exception):
@@ -35,4 +35,16 @@ def require_role(deal, user, expected_role):
     if role != expected_role:
         label = DealRole(expected_role).label.lower()
         raise DealPermissionError(f"Tindakan ini hanya dapat dilakukan oleh {label}.")
+    return role
+
+
+def require_revision_author(deal, user):
+    role = require_participant(deal, user)
+    is_buyer_draft = (
+        role == DealRole.BUYER
+        and deal.status == DealStatus.DRAFT
+        and deal.seller_id is None
+    )
+    if role != DealRole.SELLER and not is_buyer_draft:
+        raise DealPermissionError("Tindakan ini hanya dapat dilakukan oleh penjual.")
     return role

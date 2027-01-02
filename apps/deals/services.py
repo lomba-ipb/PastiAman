@@ -18,6 +18,7 @@ from apps.deals.permissions import (
     InvitationError,
     require_authenticated,
     require_participant,
+    require_revision_author,
     require_role,
 )
 
@@ -178,16 +179,9 @@ def create_revision(
     known_defects="",
     shipping_terms="",
 ):
-    actor_role = require_participant(deal, actor)
+    require_participant(deal, actor)
     locked_deal = Deal.objects.select_for_update().get(pk=deal.pk)
-
-    is_buyer_draft = (
-        actor_role == DealRole.BUYER
-        and locked_deal.status == DealStatus.DRAFT
-        and locked_deal.seller_id is None
-    )
-    if actor_role != DealRole.SELLER and not is_buyer_draft:
-        raise DealPermissionError("Tindakan ini hanya dapat dilakukan oleh penjual.")
+    require_revision_author(locked_deal, actor)
     if locked_deal.status not in EDITABLE_STATUSES:
         raise DealStateError("Detail barang tidak dapat diubah pada status ini.")
 
@@ -292,19 +286,30 @@ def approve_revision(*, deal, revision, actor, acknowledged_limitations=True):
     actor_role = require_participant(deal, actor)
     locked_deal = Deal.objects.select_for_update().get(pk=deal.pk)
 
-    if locked_deal.status not in INVITABLE_STATUSES:
+    if locked_deal.status == DealStatus.DRAFT and actor_role != DealRole.SELLER:
+        raise DealStateError(
+            "Pembeli baru dapat menyetujui kondisi setelah penjual bergabung."
+        )
+    if locked_deal.status not in INVITABLE_STATUSES | {DealStatus.AGREED}:
         raise DealStateError("Persetujuan tidak tersedia pada status transaksi ini.")
     if revision.deal_id != locked_deal.pk or revision != locked_deal.latest_revision:
         raise DealStateError("Versi ini sudah tergantikan oleh versi yang lebih baru.")
+    if not acknowledged_limitations:
+        raise DealStateError(
+            "Centang pernyataan penerimaan kondisi dan batas pemeriksaan terlebih dahulu."
+        )
+    if locked_deal.status == DealStatus.AGREED:
+        existing = Approval.objects.filter(
+            revision=revision, role=actor_role
+        ).first()
+        if existing is not None:
+            return existing
+        raise DealStateError("Persetujuan tidak tersedia pada status transaksi ini.")
     if locked_deal.questions.filter(
         revision=revision, answered_at__isnull=True
     ).exists():
         raise DealStateError(
             "Masih ada pertanyaan terbuka pada versi ini. Jawab terlebih dahulu."
-        )
-    if not acknowledged_limitations:
-        raise DealStateError(
-            "Centang pernyataan penerimaan kondisi dan batas pemeriksaan terlebih dahulu."
         )
 
     approval, _ = Approval.objects.get_or_create(

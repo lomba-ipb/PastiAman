@@ -167,7 +167,7 @@ class Approval(models.Model):
         related_name="deal_approvals",
     )
     role = models.CharField(max_length=10, choices=DealRole.choices)
-    acknowledged_limitations = models.BooleanField(default=True)
+    acknowledged_limitations = models.BooleanField(default=False)
     approved_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

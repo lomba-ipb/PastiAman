@@ -1,4 +1,5 @@
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -66,9 +67,12 @@ class DealInvitationViewTests(TestCase):
         invite = issue_invitation(deal=self.deal, actor=self.rani)
         url = reverse("deals:invite_detail", args=[invite.token])
 
-        anon_post = self.client.post(url)
+        anon_post = self.client.post(f"{url}?src=wa&ref=1")
         self.assertEqual(anon_post.status_code, 302)
-        self.assertIn(reverse("accounts:login"), anon_post.url)
+        self.assertEqual(
+            anon_post.url,
+            f"{reverse('accounts:login')}?{urlencode({'next': f'{url}?src=wa&ref=1'}, safe='/')}",
+        )
 
         self.client.force_login(self.bima)
         accepted = self.client.post(url)

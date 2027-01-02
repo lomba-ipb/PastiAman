@@ -127,6 +127,24 @@ class DealWorkflowServiceTests(TestCase):
         retry = approve_revision(deal=self.deal, revision=self.v1, actor=self.bima)
         self.assertEqual(first.pk, retry.pk)
 
+        seller_first = approve_revision(deal=self.deal, revision=self.v1, actor=self.rani)
+        self.deal.refresh_from_db()
+        self.assertEqual(self.deal.status, DealStatus.AGREED)
+        self.assertEqual(
+            approve_revision(deal=self.deal, revision=self.v1, actor=self.rani).pk,
+            seller_first.pk,
+        )
+        self.assertEqual(
+            approve_revision(deal=self.deal, revision=self.v1, actor=self.bima).pk,
+            first.pk,
+        )
+
+        buyer_draft, buyer_v1 = create_deal(
+            actor=self.bima, creator_role=DealRole.BUYER, item_name="Lensa 50mm"
+        )
+        with self.assertRaises(DealStateError):
+            approve_revision(deal=buyer_draft, revision=buyer_v1, actor=self.bima)
+
     def test_role_guards_and_cancellation_rules(self):
         invite = issue_invitation(deal=self.deal, actor=self.rani)
         self.deal = accept_invitation(token=invite.token, actor=self.bima)
