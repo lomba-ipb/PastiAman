@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from apps.deals.models import DealQuestion, DealRole, DealStatus
+from apps.deals.models import Approval, DealQuestion, DealRole, DealStatus
 from apps.deals.services import accept_invitation, create_deal, issue_invitation
 
 User = get_user_model()
@@ -155,3 +155,46 @@ class DealRoomActionViewTests(TestCase):
         seller_room = self.client.get(url)
         self.assertContains(seller_room, "Perbarui kondisi / buat versi baru")
         self.assertContains(seller_room, "Batalkan transaksi")
+
+    def test_missing_malformed_and_cross_deal_revision_id_are_rejected(self):
+        other_deal, other_v1 = create_deal(
+            actor=self.outsider,
+            creator_role=DealRole.SELLER,
+            item_name="Barang Lain",
+        )
+        self.assertNotEqual(other_deal.pk, self.deal.pk)
+
+        self.client.force_login(self.bima)
+        ask_url = reverse("deals:ask_question", args=[self.deal.id])
+        approve_url = reverse("deals:approve_revision", args=[self.deal.id])
+
+        for bad_value in (None, "", "   ", "abc", "0", "-5", "999999999999999999999"):
+            ask_data = {"question_text": "Masih ada box?"}
+            approve_data = {"acknowledged_limitations": "on"}
+            if bad_value is not None:
+                ask_data["revision_id"] = bad_value
+                approve_data["revision_id"] = bad_value
+
+            ask_resp = self.client.post(ask_url, ask_data, follow=True)
+            self.assertEqual(ask_resp.status_code, 200)
+            self.assertContains(ask_resp, "Versi kondisi tidak valid.")
+
+            app_resp = self.client.post(approve_url, approve_data, follow=True)
+            self.assertEqual(app_resp.status_code, 200)
+            self.assertContains(app_resp, "Versi kondisi tidak valid.")
+
+        self.assertEqual(
+            self.client.post(
+                ask_url, {"revision_id": other_v1.pk, "question_text": "Lintas transaksi"}
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                approve_url,
+                {"revision_id": other_v1.pk, "acknowledged_limitations": "on"},
+            ).status_code,
+            404,
+        )
+        self.assertEqual(DealQuestion.objects.filter(deal=self.deal).count(), 0)
+        self.assertEqual(Approval.objects.filter(revision__deal=self.deal).count(), 0)

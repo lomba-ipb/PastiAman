@@ -72,6 +72,20 @@ def _build_ad_description(revision):
         parts.append(revision.shipping_terms.rstrip(".") + ".")
     return " ".join(parts)
 
+MAX_INT64 = (1 << 63) - 1
+
+def _parse_revision_id(raw_value):
+    cleaned = (raw_value or "").strip()
+    if not cleaned:
+        return None
+    try:
+        revision_pk = int(cleaned)
+    except (TypeError, ValueError):
+        return None
+    if not (0 < revision_pk <= MAX_INT64):
+        return None
+    return revision_pk
+
 def _extract_invite_token(raw_value):
     cleaned = (raw_value or "").strip()
     if not cleaned:
@@ -347,14 +361,16 @@ def deal_ask_question(request, deal_id):
     except DealPermissionError as exc:
         return HttpResponseForbidden(str(exc))
 
-    revision_id = request.POST.get("revision_id")
-    revision = (
-        get_object_or_404(ConditionRevision, pk=revision_id, deal=deal)
-        if revision_id
-        else deal.latest_revision
-    )
+    revision_pk = _parse_revision_id(request.POST.get("revision_id"))
+    if revision_pk is None:
+        messages.error(
+            request,
+            "Versi kondisi tidak valid. Muat ulang halaman lalu coba lagi.",
+        )
+        return redirect("deals:detail", deal_id=deal.id)
+    revision = get_object_or_404(ConditionRevision, pk=revision_pk, deal=deal)
     form = DealQuestionForm(request.POST)
-    if not revision or not form.is_valid():
+    if not form.is_valid():
         messages.error(request, "Isi pertanyaan tidak boleh kosong.")
         return redirect("deals:detail", deal_id=deal.id)
 
@@ -418,15 +434,14 @@ def deal_approve_revision(request, deal_id):
     except DealPermissionError as exc:
         return HttpResponseForbidden(str(exc))
 
-    revision_id = request.POST.get("revision_id")
-    revision = (
-        get_object_or_404(ConditionRevision, pk=revision_id, deal=deal)
-        if revision_id
-        else deal.latest_revision
-    )
-    if not revision:
-        messages.error(request, "Belum ada versi kondisi untuk disetujui.")
+    revision_pk = _parse_revision_id(request.POST.get("revision_id"))
+    if revision_pk is None:
+        messages.error(
+            request,
+            "Versi kondisi tidak valid. Muat ulang halaman lalu coba lagi.",
+        )
         return redirect("deals:detail", deal_id=deal.id)
+    revision = get_object_or_404(ConditionRevision, pk=revision_pk, deal=deal)
 
     acknowledged = request.POST.get("acknowledged_limitations") in {"on", "true", "1"}
     try:
