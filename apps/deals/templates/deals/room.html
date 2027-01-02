@@ -1,4 +1,5 @@
 {% extends "deals/_layout.html" %}
+{% load static %}
 {% block title %}{{ revision.item_name|default:"Ruang transaksi" }} — PastiAman{% endblock %}
 {% block deals_content %}
 {% if room_stage == "a4_review" %}
@@ -46,6 +47,8 @@
             {% endif %}
         </section>
         {% endif %}
+
+        {% include "evidence/_presell_capture.html" %}
 
         {% if can_invite %}
         <section class="deal-card space-y-3" aria-labelledby="invite-heading">
@@ -207,4 +210,7 @@
     </aside>
 </div>
 {% endif %}
+{% endblock %}
+{% block extra_scripts %}
+<script src="{% static 'js/evidence-upload.js' %}" defer></script>
 {% endblock %}

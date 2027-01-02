@@ -45,6 +45,9 @@ from apps.deals.services import (
     mark_delivered,
     mark_shipped,
 )
+from apps.evidence.angles import get_angle_label
+from apps.evidence.permissions import PRESELL_UPLOAD_STATUSES
+from apps.evidence.selectors import get_presell_evidence_slots
 
 TRANSITION_ACTIONS = {
     "ship": (mark_shipped, "Pengiriman berhasil dicatat."),
@@ -192,6 +195,31 @@ def deal_detail(request, deal_id):
     else:
         room_stage = "room"
 
+    presell_evidence = (
+        get_presell_evidence_slots(deal=deal, revision=revision, actor=request.user)
+        if revision
+        else None
+    )
+    cover_photo = (
+        next(
+            (slot.photo for slot in presell_evidence.guided_slots if slot.photo),
+            presell_evidence.closeups[0] if presell_evidence.closeups else None,
+        )
+        if presell_evidence
+        else None
+    )
+    can_manage_presell_photos = (
+        is_seller and deal.status in PRESELL_UPLOAD_STATUSES and revision is not None
+    )
+    presell_change_creates_revision = bool(
+        can_manage_presell_photos
+        and (
+            deal.status == DealStatus.AGREED
+            or bool(approvals)
+            or any(q.revision_id == revision.pk for q in questions)
+        )
+    )
+
     return render(
         request,
         "deals/room.html",
@@ -238,6 +266,11 @@ def deal_detail(request, deal_id):
             "room_stage": room_stage,
             "formatted_price": _format_rupiah(revision.price) if revision else "Harga belum dicatat",
             "ad_description": _build_ad_description(revision),
+            "presell_evidence": presell_evidence,
+            "cover_photo": cover_photo,
+            "cover_photo_label": get_angle_label(cover_photo.angle) if cover_photo else "",
+            "can_manage_presell_photos": can_manage_presell_photos,
+            "presell_change_creates_revision": presell_change_creates_revision,
         },
     )
 

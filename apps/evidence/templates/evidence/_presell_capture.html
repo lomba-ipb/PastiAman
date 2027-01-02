@@ -1,0 +1,177 @@
+{% load static %}
+{% if presell_evidence %}
+<section class="evidence-card space-y-5"
+         aria-labelledby="presell-evidence-heading"
+         data-evidence-widget
+         data-stage="PRESELL"
+         data-prepare-url="{% url 'evidence:prepare_upload' deal.id %}"
+         data-revision-version="{{ revision.version }}"
+         data-reload-on-upload="{% if presell_change_creates_revision or not cover_photo %}true{% else %}false{% endif %}">
+    {% if can_manage_presell_photos %}{% csrf_token %}{% endif %}
+
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h2 id="presell-evidence-heading" class="text-lg font-bold tracking-[-0.02em] text-ink tablet:text-[22px]">
+                Foto kondisi barang
+            </h2>
+            <p class="mt-0.5 text-sm text-[#576983]">
+                <span data-coverage-count class="font-semibold text-ink">{{ presell_evidence.covered_count }}/{{ presell_evidence.required_count }}</span>
+                sudut panduan terunggah · Versi {{ revision.version }}
+            </p>
+        </div>
+        {% if presell_evidence.is_complete %}
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-[#e5f8f2] px-3 py-1 text-xs font-bold text-[#0f766e]">
+                <img src="{% static 'images/evidence/check.svg' %}" width="16" height="16" alt="">
+                Semua sudut lengkap
+            </span>
+        {% else %}
+            <span class="inline-flex items-center rounded-full bg-[#edf4ff] px-3 py-1 text-xs font-bold text-brand">
+                Lengkapi 6 sudut panduan
+            </span>
+        {% endif %}
+    </div>
+
+    {% if presell_change_creates_revision %}
+    <div class="evidence-alert-amber flex items-start gap-3" role="note">
+        <img class="mt-0.5 shrink-0" src="{% static 'images/evidence/history.svg' %}" width="20" height="20" alt="">
+        <div class="space-y-0.5">
+            <p class="font-bold text-[#904e02]">Versi {{ revision.version|add:1 }} akan dibuat</p>
+            <p class="text-xs text-ink tablet:text-sm">
+                Menambah, mengganti, atau menghapus foto akan membuat versi baru. Penjual dan pembeli perlu menyetujui ulang sebelum barang dikirim.
+            </p>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="evidence-alert-amber hidden flex-col gap-3 phone:flex-row phone:items-center phone:justify-between"
+         role="alert"
+         data-evidence-error-box>
+        <div class="flex items-start gap-3">
+            <img class="mt-0.5 shrink-0" src="{% static 'images/evidence/refresh.svg' %}" width="20" height="20" alt="">
+            <div class="space-y-0.5">
+                <p class="font-bold text-[#904e02]" data-error-title>Foto belum tersimpan</p>
+                <p class="text-xs text-ink tablet:text-sm" data-error-detail>Periksa koneksi internet, lalu coba lagi. Foto lain tetap tersimpan.</p>
+            </div>
+        </div>
+        <button type="button" data-evidence-retry-btn class="evidence-btn-primary h-[42px] shrink-0 px-4 text-sm">
+            Coba lagi
+        </button>
+    </div>
+
+    {% if cover_photo and not hide_presell_hero %}
+    <div class="relative aspect-[16/10] overflow-hidden rounded-[20px] border border-[#dfe6f0] bg-[#edf4ff]">
+        <img data-preview-image
+             src="{% url 'evidence:photo_read' deal.id cover_photo.id %}"
+             alt="{{ cover_photo_label }}"
+             class="h-full w-full object-cover">
+        <span data-preview-caption class="evidence-pill absolute bottom-3 left-3">{{ cover_photo_label }}</span>
+        <span class="evidence-pill absolute top-3 right-3">Privat · Versi {{ revision.version }}</span>
+    </div>
+    {% endif %}
+
+    <div class="grid grid-cols-2 gap-3 tablet:grid-cols-3 tablet:gap-4">
+        {% for slot in presell_evidence.guided_slots %}
+        <article class="evidence-slot flex flex-col"
+                 data-evidence-slot
+                 data-stage="PRESELL"
+                 data-kind="GUIDED"
+                 data-angle="{{ slot.spec.code }}"
+                 data-label="{{ slot.spec.label }}"
+                 data-saved-label="{{ slot.spec.label }}"
+                 data-state="{% if slot.photo %}saved{% else %}empty{% endif %}">
+            <div class="relative aspect-[4/3] w-full overflow-hidden" data-slot-media>
+                {% if slot.photo %}
+                <img data-slot-preview
+                     src="{% url 'evidence:photo_read' deal.id slot.photo.id %}"
+                     alt="{{ slot.spec.label }}"
+                     class="h-full w-full cursor-pointer object-cover"
+                     data-preview-trigger
+                     data-preview-src="{% url 'evidence:photo_read' deal.id slot.photo.id %}"
+                     data-preview-label="{{ slot.spec.label }}">
+                {% else %}
+                <div data-slot-empty class="flex h-full w-full flex-col items-center justify-center gap-1.5 px-3 text-center">
+                    <img src="{% static 'images/evidence/camera.svg' %}" width="26" height="26" alt="">
+                    <span class="text-xs font-bold text-[#576983] tablet:text-sm">{{ slot.spec.label }}</span>
+                    <span class="hidden text-[11px] leading-snug text-[#718096] tablet:block">{{ slot.spec.guidance }}</span>
+                </div>
+                {% endif %}
+                <span data-slot-badge
+                      class="{% if slot.photo %}evidence-pill{% else %}evidence-pill hidden{% endif %} absolute bottom-2 left-2">
+                    {{ slot.spec.label }}
+                </span>
+            </div>
+
+            {% if can_manage_presell_photos %}
+            <div class="flex items-center justify-between gap-2 whitespace-nowrap border-t border-[#e5ebf5] bg-white px-2.5 py-2 text-xs">
+                <label class="cursor-pointer font-semibold text-brand hover:underline focus-within:outline-none focus-within:underline">
+                    <span>{% if slot.photo %}Ganti{% else %}Unggah{% endif %}<span class="hidden phone:inline"> foto</span></span>
+                    <input type="file" accept="image/jpeg,image/png" class="sr-only" aria-label="Unggah foto {{ slot.spec.label }}">
+                </label>
+                <div class="flex items-center gap-2">
+                    <button type="button" data-slot-retry class="hidden font-bold text-[#904e02] hover:underline">Coba lagi</button>
+                    {% if slot.photo %}
+                    <form method="post" action="{% url 'evidence:remove_presell_photo' deal.id slot.photo.id %}">
+                        {% csrf_token %}
+                        <button type="submit" class="font-semibold text-[#576983] hover:text-red-700">Hapus</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </article>
+        {% endfor %}
+    </div>
+
+    {% if presell_evidence.closeups or can_manage_presell_photos %}
+    <div class="space-y-2.5 border-t border-[#e6ebf3] pt-4">
+        <div class="flex items-center justify-between gap-2">
+            <div>
+                <h3 class="text-sm font-bold text-ink">Foto detail kerusakan (opsional)</h3>
+                <p class="text-xs text-[#576983]">Tambahkan foto jarak dekat bagian lecet, noda, atau minus lain.</p>
+            </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3 tablet:grid-cols-4">
+            {% for photo in presell_evidence.closeups %}
+            <div class="evidence-slot flex flex-col" data-state="saved">
+                <div class="relative aspect-square w-full overflow-hidden">
+                    <img src="{% url 'evidence:photo_read' deal.id photo.id %}"
+                         alt="Detail kerusakan {{ forloop.counter }}"
+                         class="h-full w-full cursor-pointer object-cover"
+                         data-preview-trigger
+                         data-preview-src="{% url 'evidence:photo_read' deal.id photo.id %}"
+                         data-preview-label="Detail {{ forloop.counter }}">
+                    <span class="evidence-pill absolute bottom-1.5 left-1.5">Detail {{ forloop.counter }}</span>
+                </div>
+                {% if can_manage_presell_photos %}
+                <form method="post" action="{% url 'evidence:remove_presell_photo' deal.id photo.id %}" class="border-t border-[#e5ebf5] bg-white px-2 py-1.5 text-right text-xs">
+                    {% csrf_token %}
+                    <button type="submit" class="font-semibold text-[#576983] hover:text-red-700">Hapus</button>
+                </form>
+                {% endif %}
+            </div>
+            {% endfor %}
+
+            {% if can_manage_presell_photos %}
+            <label class="evidence-slot flex aspect-square cursor-pointer flex-col items-center justify-center gap-1.5 p-2 text-center focus-within:ring-2 focus-within:ring-brand/30"
+                   data-evidence-slot
+                   data-stage="PRESELL"
+                   data-kind="CLOSEUP"
+                   data-angle=""
+                   data-label="Detail kerusakan"
+                   data-state="empty">
+                <img src="{% static 'images/evidence/plus.svg' %}" width="26" height="26" alt="">
+                <span class="text-xs font-bold text-[#576983]">Tambah detail</span>
+                <span data-slot-badge class="evidence-pill hidden"></span>
+                <input type="file" accept="image/jpeg,image/png" class="sr-only" aria-label="Tambah foto detail kerusakan">
+            </label>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <p class="flex items-center gap-2 text-xs text-[#576983]">
+        <img class="shrink-0" src="{% static 'images/evidence/lock.svg' %}" width="16" height="16" alt="">
+        <span>Foto tetap privat untuk peserta transaksi ini. Format JPEG atau PNG, maks. 10 MB.</span>
+    </p>
+</section>
+{% endif %}
