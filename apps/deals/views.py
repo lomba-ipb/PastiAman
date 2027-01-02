@@ -108,13 +108,7 @@ def deal_create(request):
                 form.add_error(None, str(exc))
             else:
                 messages.success(request, "Draf transaksi berhasil dibuat.")
-                detail_url = reverse("deals:detail", args=[deal.id])
-                if (
-                    form.cleaned_data["creator_role"] == DealRole.SELLER
-                    and request.POST.get("action") == "check_photo"
-                ):
-                    return redirect(f"{detail_url}?step=agent")
-                return redirect(detail_url)
+                return redirect("deals:detail", deal_id=deal.id)
         creator_role = request.POST.get("creator_role", creator_role)
     else:
         form = DealDraftForm(initial={"creator_role": creator_role})
@@ -185,9 +179,7 @@ def deal_detail(request, deal_id):
     )
 
     if deal.status == DealStatus.DRAFT:
-        if is_seller and request.GET.get("step") == "agent":
-            room_stage = "a3_agent"
-        elif is_seller and role not in approved_roles:
+        if is_seller and role not in approved_roles:
             room_stage = "a4_review"
         else:
             room_stage = "a5_invite"

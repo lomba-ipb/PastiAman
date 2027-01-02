@@ -1,9 +1,7 @@
 {% extends "deals/_layout.html" %}
 {% block title %}{{ revision.item_name|default:"Ruang transaksi" }} — PastiAman{% endblock %}
 {% block deals_content %}
-{% if room_stage == "a3_agent" %}
-    {% include "deals/_draft_agent.html" %}
-{% elif room_stage == "a4_review" %}
+{% if room_stage == "a4_review" %}
     {% include "deals/_draft_review.html" %}
 {% elif room_stage == "a5_invite" %}
     {% include "deals/_draft_invite.html" %}

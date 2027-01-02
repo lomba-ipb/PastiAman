@@ -151,3 +151,26 @@ class DealDraftAndRoomViewTests(TestCase):
         self.client.post(reverse("deals:transition", args=[deal.id, "cancel"]))
         deal.refresh_from_db()
         self.assertEqual(deal.status, DealStatus.CANCELLED)
+
+    def test_draft_views_hide_placeholder_agent_step_and_internal_jargon(self):
+        self.client.force_login(self.rani)
+        create_page = self.client.get(reverse("deals:create"))
+        for forbidden in ("Tim 2", "Placeholder", "Periksa foto", "Menunggu integrasi"):
+            self.assertNotContains(create_page, forbidden)
+
+        resp = self.client.post(
+            reverse("deals:create"),
+            {
+                "creator_role": DealRole.SELLER,
+                "item_name": "Sepatu Bersih",
+                "action": "check_photo",
+            },
+        )
+        deal = Deal.objects.get()
+        detail_url = reverse("deals:detail", args=[deal.id])
+        self.assertRedirects(resp, detail_url)
+
+        agent_attempt = self.client.get(f"{detail_url}?step=agent")
+        self.assertEqual(agent_attempt.context["room_stage"], "a4_review")
+        for forbidden in ("Aktivitas Agen", "Tim 2", "Placeholder", "modul unggah foto"):
+            self.assertNotContains(agent_attempt, forbidden)
