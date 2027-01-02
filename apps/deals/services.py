@@ -21,6 +21,7 @@ from apps.deals.permissions import (
     require_revision_author,
     require_role,
 )
+from apps.evidence.models import RevisionEvidence
 
 INVITABLE_STATUSES = {DealStatus.DRAFT, DealStatus.REVIEWING}
 EDITABLE_STATUSES = {DealStatus.DRAFT, DealStatus.REVIEWING, DealStatus.AGREED}
@@ -204,6 +205,13 @@ def create_revision(
         shipping_terms=(shipping_terms or "").strip(),
         created_by=actor,
     )
+    if latest is not None:
+        carried_links = [
+            RevisionEvidence(revision=revision, photo_id=link.photo_id, angle=link.angle)
+            for link in RevisionEvidence.objects.filter(revision=latest)
+        ]
+        if carried_links:
+            RevisionEvidence.objects.bulk_create(carried_links)
 
     if locked_deal.status == DealStatus.AGREED:
         locked_deal.status = DealStatus.REVIEWING
