@@ -160,35 +160,42 @@
 
     function initCamera(widget) {
         const video = widget.querySelector("[data-camera-video]");
-        const openBtn = widget.querySelector("[data-camera-open]");
+        const openBtns = widget.querySelectorAll("[data-camera-open]");
         const captureBtn = widget.querySelector("[data-camera-capture]");
-        const closeBtn = widget.querySelector("[data-camera-close]");
+        const closeBtns = widget.querySelectorAll("[data-camera-close]");
         const shell = widget.querySelector("[data-camera-shell]");
         const fallback = widget.querySelector("[data-camera-fallback]");
-        if (!video || !openBtn) return;
+        const angleLabel = widget.querySelector("[data-camera-angle-label]");
+        if (!video || !openBtns.length) return;
 
         let stream = null;
+        let activeSlot = null;
         const stopCamera = () => {
             if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
             video.srcObject = null;
             if (shell) shell.classList.add("hidden");
         };
-        const fallbackToGallery = () => {
+        const fallbackToGallery = (slot) => {
             if (fallback) fallback.classList.remove("hidden");
-            const input = widget.querySelector("[data-active-file-input]");
+            const input = (slot && slot.querySelector('input[type="file"]')) || widget.querySelector("[data-active-file-input]");
             if (input) input.click();
         };
 
-        openBtn.addEventListener("click", async () => {
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fallbackToGallery();
-            try {
-                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
-                video.srcObject = stream;
-                if (shell) shell.classList.remove("hidden");
-                if (fallback) fallback.classList.add("hidden");
-            } catch (_e) { fallbackToGallery(); }
+        openBtns.forEach((openBtn) => {
+            openBtn.addEventListener("click", async () => {
+                activeSlot = openBtn.closest("[data-evidence-slot]");
+                if (angleLabel && openBtn.dataset.cameraLabel) angleLabel.textContent = openBtn.dataset.cameraLabel;
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fallbackToGallery(activeSlot);
+                try {
+                    stopCamera();
+                    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+                    video.srcObject = stream;
+                    if (shell) { shell.classList.remove("hidden"); shell.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+                    if (fallback) fallback.classList.add("hidden");
+                } catch (_e) { fallbackToGallery(activeSlot); }
+            });
         });
-        if (closeBtn) closeBtn.addEventListener("click", stopCamera);
+        closeBtns.forEach((btn) => btn.addEventListener("click", stopCamera));
         window.addEventListener("pagehide", stopCamera);
         if (captureBtn) {
             captureBtn.addEventListener("click", () => {
@@ -199,7 +206,7 @@
                 canvas.getContext("2d").drawImage(video, 0, 0);
                 canvas.toBlob((blob) => {
                     stopCamera();
-                    const slot = widget.querySelector('[data-evidence-slot][data-active-slot="true"]') || widget.querySelector("[data-evidence-slot]");
+                    const slot = activeSlot || widget.querySelector("[data-evidence-slot]");
                     if (blob && slot) uploadFileToSlot(widget, slot, new File([blob], "kamera-pastiaman.jpg", { type: "image/jpeg" }));
                 }, "image/jpeg", 0.92);
             });
