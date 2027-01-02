@@ -173,9 +173,16 @@ def create_revision(
     known_defects="",
     shipping_terms="",
 ):
-    require_role(deal, actor, DealRole.SELLER)
+    actor_role = require_participant(deal, actor)
     locked_deal = Deal.objects.select_for_update().get(pk=deal.pk)
 
+    is_buyer_draft = (
+        actor_role == DealRole.BUYER
+        and locked_deal.status == DealStatus.DRAFT
+        and locked_deal.seller_id is None
+    )
+    if actor_role != DealRole.SELLER and not is_buyer_draft:
+        raise DealPermissionError("Tindakan ini hanya dapat dilakukan oleh penjual.")
     if locked_deal.status not in EDITABLE_STATUSES:
         raise DealStateError("Detail barang tidak dapat diubah pada status ini.")
 

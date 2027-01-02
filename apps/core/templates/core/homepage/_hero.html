@@ -13,11 +13,13 @@
             <img class="phone:hidden" src="{% static 'images/homepage/mobile-plus.svg' %}" alt="">
             <span class="phone:hidden">Catat kondisi</span>
         </a>
-        <a href="{% url 'deals:invite_open' %}" class="home-action border border-[#b0cafa] bg-white text-brand">
-            <img class="max-phone:hidden" src="{% static 'images/homepage/message-circle.svg' %}" alt="">
-            <span class="max-phone:hidden">Buka undangan</span>
-            <img class="phone:hidden" src="{% static 'images/homepage/mobile-message-circle.svg' %}" alt="">
-            <span class="phone:hidden">Minta detail</span>
+        <a href="{% url 'deals:invite_open' %}" class="home-action max-phone:hidden border border-[#b0cafa] bg-white text-brand">
+            <img src="{% static 'images/homepage/message-circle.svg' %}" alt="">
+            <span>Buka undangan</span>
+        </a>
+        <a href="{% url 'deals:create' %}?role=buyer" class="home-action phone:hidden border border-[#b0cafa] bg-white text-brand">
+            <img src="{% static 'images/homepage/mobile-message-circle.svg' %}" alt="">
+            <span>Minta detail</span>
         </a>
     </div>
 </section>

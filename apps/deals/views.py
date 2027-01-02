@@ -109,7 +109,10 @@ def deal_create(request):
             else:
                 messages.success(request, "Draf transaksi berhasil dibuat.")
                 detail_url = reverse("deals:detail", args=[deal.id])
-                if request.POST.get("action") == "check_photo":
+                if (
+                    form.cleaned_data["creator_role"] == DealRole.SELLER
+                    and request.POST.get("action") == "check_photo"
+                ):
                     return redirect(f"{detail_url}?step=agent")
                 return redirect(detail_url)
         creator_role = request.POST.get("creator_role", creator_role)
@@ -184,7 +187,7 @@ def deal_detail(request, deal_id):
     if deal.status == DealStatus.DRAFT:
         if is_seller and request.GET.get("step") == "agent":
             room_stage = "a3_agent"
-        elif is_seller and role not in approved_roles and not active_invite:
+        elif is_seller and role not in approved_roles:
             room_stage = "a4_review"
         else:
             room_stage = "a5_invite"
@@ -213,7 +216,10 @@ def deal_detail(request, deal_id):
             "active_invite": active_invite,
             "invite_url": invite_url,
             "can_invite": can_invite,
-            "can_revise": is_seller and deal.status in EDITABLE_STATUSES,
+            "can_revise": (
+                (is_seller and deal.status in EDITABLE_STATUSES)
+                or (is_buyer and deal.status == DealStatus.DRAFT and deal.seller_id is None)
+            ),
             "can_ask": deal.status == DealStatus.REVIEWING and revision is not None,
             "can_answer": deal.status == DealStatus.REVIEWING,
             "can_approve": (

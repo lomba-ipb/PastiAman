@@ -28,6 +28,14 @@
             <span class="text-[#576983]">Ongkir</span>
             <b class="text-right text-ink">{{ revision.shipping_terms|default:"Belum dicatat" }}</b>
         </section>
+
+        {% if active_invite %}
+        <section class="deal-card space-y-2">
+            <h2 class="text-sm font-bold text-ink">Tautan undangan aktif</h2>
+            <p class="text-xs text-[#576983]">Setujui versi {{ revision.version }} agar pembeli melihat versi yang sudah kamu konfirmasi.</p>
+            <p class="break-all rounded-lg bg-[#f7faff] p-2.5 font-mono text-xs text-ink">{{ invite_url }}</p>
+        </section>
+        {% endif %}
     </div>
 
     <section class="deal-card space-y-4">

@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from apps.deals.models import Deal, DealRole
+from apps.deals.models import Deal, DealInvitation, DealRole, DealStatus
 
 User = get_user_model()
 
@@ -85,3 +85,69 @@ class DealDraftAndRoomViewTests(TestCase):
         self.assertContains(home, reverse("deals:detail", args=[deal.id]))
         self.assertContains(home, "Jaket Denim Vintage")
         self.assertContains(home, "Rp350.000")
+
+    def test_seller_a5_allows_edit_cancel_and_reapproval_with_active_invite(self):
+        self.client.force_login(self.rani)
+        self.client.post(
+            reverse("deals:create"),
+            {"creator_role": DealRole.SELLER, "item_name": "Sepatu v1", "price": "500000"},
+        )
+        deal = Deal.objects.get()
+        detail_url = reverse("deals:detail", args=[deal.id])
+        v1 = deal.latest_revision
+
+        self.client.post(
+            reverse("deals:approve_revision", args=[deal.id]),
+            {"revision_id": v1.pk, "acknowledged_limitations": "on"},
+        )
+        a5 = self.client.get(detail_url)
+        self.assertEqual(a5.context["room_stage"], "a5_invite")
+        self.assertContains(a5, "Batalkan draf")
+        self.assertContains(a5, "Simpan perubahan sebagai versi baru")
+
+        self.client.post(reverse("deals:issue_invitation", args=[deal.id]))
+        invite = DealInvitation.objects.get(deal=deal)
+
+        self.client.post(
+            reverse("deals:create_revision", args=[deal.id]),
+            {"item_name": "Sepatu v2", "price": "480000"},
+        )
+        re_review = self.client.get(detail_url)
+        self.assertEqual(re_review.context["room_stage"], "a4_review")
+        self.assertContains(re_review, "Setujui versi 2")
+        self.assertContains(re_review, invite.token)
+
+    def test_buyer_draft_skips_agent_step_and_uses_buyer_copy_with_manage_controls(self):
+        self.client.force_login(self.rani)
+        resp = self.client.post(
+            f"{reverse('deals:create')}?role=buyer",
+            {
+                "creator_role": DealRole.BUYER,
+                "item_name": "Tas Kamera",
+                "description": "Minta foto bagian resleting.",
+                "action": "check_photo",
+            },
+        )
+        deal = Deal.objects.get()
+        detail_url = reverse("deals:detail", args=[deal.id])
+        self.assertRedirects(resp, detail_url)
+
+        page = self.client.get(detail_url)
+        self.assertEqual(page.context["room_stage"], "a5_invite")
+        self.assertContains(page, "Undang penjual")
+        self.assertContains(page, "Simpan perubahan permintaan")
+        self.assertContains(page, "Batalkan draf")
+        self.assertNotContains(page, "Deskripsi untuk iklan")
+        self.assertNotContains(page, "Foto tetap pribadi")
+
+        self.client.post(
+            reverse("deals:create_revision", args=[deal.id]),
+            {"item_name": "Tas Kamera Besar", "description": "Foto resleting dan dalam."},
+        )
+        deal.refresh_from_db()
+        self.assertEqual(deal.latest_revision.version, 2)
+        self.assertEqual(deal.latest_revision.item_name, "Tas Kamera Besar")
+
+        self.client.post(reverse("deals:transition", args=[deal.id, "cancel"]))
+        deal.refresh_from_db()
+        self.assertEqual(deal.status, DealStatus.CANCELLED)

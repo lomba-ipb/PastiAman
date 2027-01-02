@@ -6,13 +6,14 @@
     <div>
         <h1 class="text-2xl font-bold tracking-tight text-ink tablet:text-3xl">Undang {{ missing_role_label|lower }}</h1>
         <p class="mt-1 text-sm text-[#576983]">
-            {% if user_approved %}Kamu sudah menyetujui versi {{ revision.version }}.{% else %}Bagikan tautan pribadi agar {{ missing_role_label|lower }} dapat bergabung.{% endif %}
+            {% if is_seller %}Kamu sudah menyetujui versi {{ revision.version }}.{% else %}Bagikan tautan pribadi agar penjual bisa melengkapi detail dan foto kondisi barang.{% endif %}
         </p>
     </div>
 </div>
 
 <div class="grid gap-6 tablet:grid-cols-2 tablet:items-start">
     <div class="space-y-4">
+        {% if is_seller %}
         <div class="relative grid aspect-[16/10] place-items-center overflow-hidden rounded-[22px] border border-[#dfe6f0] bg-[#edf4ff] p-6 text-center shadow-[0_4px_14px_#163d700d]">
             <p class="max-w-xs text-xs font-medium text-[#576983]">Foto barang tetap privat dan hanya terlihat di dalam ruang transaksi.</p>
             <span class="absolute bottom-3 left-3 rounded-full bg-white px-3 py-1 text-xs font-semibold text-ink shadow-xs">Draf pribadi · Versi {{ revision.version }}</span>
@@ -26,22 +27,37 @@
                 Salin deskripsi
             </button>
         </section>
+        {% else %}
+        <section class="deal-card space-y-3">
+            <span class="inline-block rounded-full bg-[#edf4ff] px-3 py-1 text-xs font-semibold text-brand">Draf permintaan · Versi {{ revision.version }}</span>
+            <h2 class="text-lg font-bold text-ink">{{ revision.item_name }}</h2>
+            <p class="text-sm text-[#576983] whitespace-pre-line">{{ revision.description|default:"Belum ada pesan tambahan untuk penjual." }}</p>
+        </section>
+        {% endif %}
     </div>
 
     <section class="deal-card space-y-4">
         <h2 class="text-base font-bold text-ink">Undangan pribadi</h2>
+        {% if is_seller %}
         <div class="rounded-xl bg-[#f3f7fd] p-3.5 text-xs text-[#576983]">
             <p class="font-semibold text-ink">Foto tetap pribadi</p>
             <p class="mt-0.5">Hanya teks yang disalin. Foto dan tautan undangan tidak ikut tersalin.</p>
         </div>
         <p class="text-sm text-[#576983]">Pilih penerima di WhatsApp. Undangan berlaku sekali dan memiliki batas waktu 24 jam.</p>
+        {% else %}
+        <div class="rounded-xl bg-[#f3f7fd] p-3.5 text-xs text-[#576983]">
+            <p class="font-semibold text-ink">Ruang transaksi pribadi</p>
+            <p class="mt-0.5">Penjual dapat melihat permintaan ini dan melengkapi kondisi barang setelah bergabung.</p>
+        </div>
+        <p class="text-sm text-[#576983]">Kirim tautan ini ke penjual lewat WhatsApp, Instagram, atau Facebook. Undangan berlaku sekali dan memiliki batas waktu 24 jam.</p>
+        {% endif %}
 
         {% if active_invite %}
         <div class="space-y-2.5 rounded-xl border border-[#dfe6f0] bg-[#f7faff] p-3.5">
             <p class="break-all font-mono text-xs text-ink" id="invite-link-text">{{ invite_url }}</p>
             <div class="flex flex-wrap gap-2">
                 <button type="button" class="deal-btn-secondary" onclick="navigator.clipboard.writeText(document.getElementById('invite-link-text').textContent.trim()).then(() => { this.textContent = 'Tautan disalin'; })">Salin tautan</button>
-                <button type="button" class="deal-btn-secondary" onclick="navigator.clipboard.writeText('Halo, yuk cek kondisi {{ revision.item_name|escapejs }} bareng di PastiAman lewat tautan ini: ' + document.getElementById('invite-link-text').textContent.trim()).then(() => { this.textContent = 'Pesan disalin'; })">Salin pesan WA</button>
+                <button type="button" class="deal-btn-secondary" onclick="navigator.clipboard.writeText('{% if is_seller %}Halo, yuk cek kondisi {{ revision.item_name|escapejs }} bareng di PastiAman lewat tautan ini: {% else %}Halo, boleh bantu lengkapi detail kondisi {{ revision.item_name|escapejs }} di PastiAman lewat tautan ini? {% endif %}' + document.getElementById('invite-link-text').textContent.trim()).then(() => { this.textContent = 'Pesan disalin'; })">Salin pesan WA</button>
             </div>
         </div>
         {% endif %}
@@ -53,5 +69,35 @@
                 <button type="submit" class="deal-btn-primary">{% if active_invite %}Buat tautan baru{% else %}Undang {{ missing_role_label|lower }}{% endif %}</button>
             </form>
         </div>
+
+        {% if can_revise or can_cancel %}
+        <details id="kelola-draf" class="border-t border-[#e6ebf3] pt-3">
+            <summary class="cursor-pointer text-xs font-semibold text-[#576983]">Ubah detail atau batalkan draf</summary>
+            {% if can_revise %}
+            <form method="post" action="{% url 'deals:create_revision' deal.id %}" class="mt-3 space-y-3">
+                {% csrf_token %}
+                <div><label class="deal-label" for="{{ revision_form.item_name.id_for_label }}">{{ revision_form.item_name.label }}</label>{{ revision_form.item_name }}</div>
+                {% if is_seller %}
+                <div class="grid gap-3 phone:grid-cols-2">
+                    <div><label class="deal-label" for="{{ revision_form.item_size.id_for_label }}">Ukuran</label>{{ revision_form.item_size }}</div>
+                    <div><label class="deal-label" for="{{ revision_form.price.id_for_label }}">Harga</label>{{ revision_form.price }}</div>
+                </div>
+                {% endif %}
+                <div><label class="deal-label" for="{{ revision_form.description.id_for_label }}">{% if is_seller %}Deskripsi{% else %}Pesan untuk penjual{% endif %}</label>{{ revision_form.description }}</div>
+                {% if is_seller %}
+                <div><label class="deal-label" for="{{ revision_form.known_defects.id_for_label }}">Minus dari penjual</label>{{ revision_form.known_defects }}</div>
+                <div><label class="deal-label" for="{{ revision_form.shipping_terms.id_for_label }}">Ongkir / ketentuan</label>{{ revision_form.shipping_terms }}</div>
+                {% endif %}
+                <button type="submit" class="deal-btn-secondary w-full">{% if is_seller %}Simpan perubahan sebagai versi baru{% else %}Simpan perubahan permintaan{% endif %}</button>
+            </form>
+            {% endif %}
+            {% if can_cancel %}
+            <form method="post" action="{% url 'deals:transition' deal.id 'cancel' %}" onsubmit="return confirm('Batalkan draf transaksi ini?');" class="mt-3">
+                {% csrf_token %}
+                <button type="submit" class="w-full rounded-full border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Batalkan draf</button>
+            </form>
+            {% endif %}
+        </details>
+        {% endif %}
     </section>
 </div>

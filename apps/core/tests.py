@@ -182,4 +182,5 @@ class HomepageTests(TestCase):
         response = self.client.get(reverse("homepage"))
         for text in ("Catat kondisi", "Minta detail", "Kembali ke atas"):
             self.assertContains(response, text)
+        self.assertContains(response, f'href="{reverse("deals:create")}?role=buyer"')
         self.assertContains(response, 'href="#top"')

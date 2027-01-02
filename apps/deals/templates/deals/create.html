@@ -86,7 +86,7 @@
 
         <div class="flex flex-wrap items-center justify-end gap-3 border-t border-[#e6ebf3] pt-4">
             <button type="submit" name="action" value="save_draft" class="deal-btn-secondary">Simpan draf</button>
-            <button type="submit" name="action" value="check_photo" class="deal-btn-primary">
+            <button type="submit" name="action" value="{% if is_buyer_flow %}save_draft{% else %}check_photo{% endif %}" class="deal-btn-primary">
                 {% if is_buyer_flow %}Lanjutkan{% else %}Periksa foto{% endif %}
             </button>
         </div>
