@@ -7,12 +7,12 @@
             <a class="grid items-center" href="{% url 'landing' %}#tanya-jawab">Bantuan</a>
         </nav>
         <div class="flex items-center gap-6 max-tablet:gap-4 max-[361px]:gap-2 font-semibold tracking-[-.2px]">
-            <button disabled class="flex items-center gap-2 text-brand">
+            <a href="{% url 'deals:invite_open' %}" class="flex items-center gap-2 text-brand">
                 <img class="max-tablet:hidden" src="{% static 'images/homepage/link2.svg' %}" alt="">
                 <span class="max-tablet:hidden">Buka undangan</span>
                 <img class="tablet:hidden" src="{% static 'images/homepage/mobile-link2.svg' %}" alt="">
                 <span class="text-sm tablet:hidden">Undangan</span>
-            </button>
+            </a>
             <span class="h-7 w-px bg-panel max-tablet:hidden"></span>
             {% if request.user.is_authenticated %}
                 <details class="account-dropdown">

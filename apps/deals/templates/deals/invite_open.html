@@ -1,0 +1,22 @@
+{% extends "deals/_layout.html" %}
+{% block title %}Buka undangan — PastiAman{% endblock %}
+{% block deals_content %}
+<div class="deal-card mx-auto max-w-xl space-y-4">
+    <div>
+        <h1 class="text-2xl">Buka undangan transaksi</h1>
+        <p class="mt-1 text-sm">Tempel tautan atau kode undangan yang dikirim dari WhatsApp, Instagram, atau Facebook.</p>
+    </div>
+    {% if error %}<div class="rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ error }}</div>{% endif %}
+    <form method="post" class="space-y-4">
+        {% csrf_token %}
+        <div>
+            <label class="deal-label" for="id_invite_code">Tautan atau kode undangan</label>
+            <input id="id_invite_code" name="invite_code" type="text" value="{{ raw_code }}" class="deal-input" placeholder="https://.../transaksi/undangan/..." required>
+        </div>
+        <div class="flex flex-wrap gap-3">
+            <button type="submit" class="deal-btn-primary">Lanjutkan</button>
+            <a href="{% url 'homepage' %}" class="deal-btn-secondary">Kembali</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

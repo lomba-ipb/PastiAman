@@ -140,8 +140,8 @@ class HomepageTests(TestCase):
         self.assertContains(response, 'id="mulai-transaksi"')
         self.assertContains(response, 'href="#mulai-transaksi"')
 
+    @override_settings(DEBUG=True)
     def test_example_transactions(self):
-        self.client.force_login(self.user)
         response = self.client.get(reverse("homepage"))
         self.assertContains(response, 'href="#transaksi"')
         self.assertContains(response, 'data-role="seller"', count=2)
@@ -161,6 +161,13 @@ class HomepageTests(TestCase):
         self.assertNotContains(response, "data-role=")
 
     def test_role_filters_reflect_available_transactions(self):
+        from apps.deals.models import DealRole
+        from apps.deals.services import create_deal
+
+        create_deal(actor=self.user, creator_role=DealRole.SELLER, item_name="Barang 1")
+        create_deal(actor=self.user, creator_role=DealRole.SELLER, item_name="Barang 2")
+        create_deal(actor=self.user, creator_role=DealRole.BUYER, item_name="Barang 3")
+
         self.client.force_login(self.user)
         response = self.client.get(reverse("homepage"))
         self.assertEqual(response.context["filters"], [
@@ -175,4 +182,27 @@ class HomepageTests(TestCase):
         response = self.client.get(reverse("homepage"))
         for text in ("Catat kondisi", "Minta detail", "Kembali ke atas"):
             self.assertContains(response, text)
+        self.assertContains(response, f'href="{reverse("deals:create")}?role=buyer"')
         self.assertContains(response, 'href="#top"')
+
+    def test_user_transactions_avoid_n_plus_one_and_hardcoded_shoes_image(self):
+        from apps.deals.models import DealRole
+        from apps.deals.services import create_deal, create_revision
+
+        deal1, _ = create_deal(
+            actor=self.user, creator_role=DealRole.SELLER, item_name="Kamera v1"
+        )
+        create_revision(deal=deal1, actor=self.user, item_name="Kamera v2")
+        for idx in range(3):
+            create_deal(
+                actor=self.user,
+                creator_role=DealRole.SELLER,
+                item_name=f"Jaket {idx}",
+            )
+
+        self.client.force_login(self.user)
+        with self.assertNumQueries(5):
+            response = self.client.get(reverse("homepage"))
+
+        self.assertContains(response, "Kamera v2")
+        self.assertNotContains(response, "shoes.webp")

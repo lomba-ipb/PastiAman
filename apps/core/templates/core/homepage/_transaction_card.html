@@ -1,15 +1,22 @@
 {% load static %}
-<li data-role="{{ item.role }}" class="relative overflow-hidden rounded-[22px] bg-white shadow-[0_4px_14px_#163d700d]
+<li data-role="{{ item.role }}" class="relative overflow-hidden rounded-[22px] bg-white shadow-[0_4px_14px_#163d700d] transition hover:shadow-[0_8px_22px_#163d701a]
     max-phone:flex max-phone:min-h-[132px] max-phone:items-center max-phone:gap-[9px] max-phone:rounded-[18px] max-phone:p-3">
+    {% if item.image %}
     <img class="aspect-[400/202] w-full object-cover max-phone:h-[92px] max-phone:w-[min(30vw,116px)] max-phone:rounded-xl" alt=""
          src="{% static 'images/homepage/'|add:item.image|add:'.webp' %}" width="1000" height="504">
+    {% else %}
+    <div class="grid aspect-[400/202] w-full shrink-0 place-items-center bg-[#edf4ff] max-phone:h-[92px] max-phone:w-[min(30vw,116px)] max-phone:rounded-xl" aria-hidden="true">
+        <img class="size-8 opacity-55 max-phone:size-6" src="{% static 'images/homepage/package.svg' %}" alt="">
+    </div>
+    {% endif %}
     <span class="absolute top-[13px] max-phone:hidden left-3 flex min-h-8 items-center gap-1.5 rounded-full bg-white px-2.5
                  text-sm font-semibold tracking-[-.1px] shadow-[0_2px_6px_#163d700f]">
         {% if item.role == "seller" %}
-            <img src="{% static 'images/homepage/package.svg' %}" alt="">Menjual ke {{ item.partner }}
+            <img src="{% static 'images/homepage/package.svg' %}" alt="">
+            {% if item.partner %}Menjual ke {{ item.partner }}{% else %}Menunggu pembeli{% endif %}
         {% else %}
             <span class="size-4 bg-ink mask-[url(../images/landing/shopping-bag.svg)] mask-contain"></span>
-            Membeli dari {{ item.partner }}
+            {% if item.partner %}Membeli dari {{ item.partner }}{% else %}Menunggu penjual{% endif %}
         {% endif %}
     </span>
     <div class="px-[22px] py-5 phone:max-tablet:px-4 max-phone:min-w-0 max-phone:flex-1 max-phone:p-0">
@@ -19,7 +26,13 @@
         <div class="flex items-center justify-between gap-2">
             <div>
                 <h3 class="text-[23px]/7 font-bold tracking-[-.65px] wrap-anywhere phone:max-tablet:text-xl
-                           max-phone:text-[17px]/[21px] max-phone:tracking-[-.5px]">{{ item.name }}</h3>
+                           max-phone:text-[17px]/[21px] max-phone:tracking-[-.5px]">
+                    {% if item.url %}
+                        <a href="{{ item.url }}" class="after:absolute after:inset-0">{{ item.name }}</a>
+                    {% else %}
+                        {{ item.name }}
+                    {% endif %}
+                </h3>
                 <p class="mt-1 text-[17px]/[23px] font-medium tracking-[-.18px] text-muted max-phone:mt-px max-phone:text-sm/[19px]">{{ item.price }}</p>
             </div>
             <img class="rounded-full bg-[#f0f5ff] p-2.5 max-phone:hidden" src="{% static 'images/homepage/arrow-right.svg' %}" alt="">

@@ -63,12 +63,13 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
    untuk sistem operasi dan arsitektur kamu. Simpan di direktori proyek dengan
    nama `tailwindcss.exe` di Windows atau `tailwindcss` di macOS/Linux. Di
    macOS/Linux, jalankan `chmod +x ./tailwindcss` setelah mengunduhnya.
-   Buat stylesheet landing page, beranda, dan halaman akun dengan perintah berikut:
+   Buat stylesheet landing page, beranda, halaman akun, transaksi, dan profil dengan perintah berikut:
 
    ```bash
    ./tailwindcss --input styles/landing.css --output static/css/landing-tailwind.css --minify
    ./tailwindcss --input styles/homepage.css --output static/css/homepage-tailwind.css --minify
    ./tailwindcss --input styles/auth.css --output static/css/auth-tailwind.css --minify
+   ./tailwindcss --input styles/deals.css --output static/css/deals-tailwind.css --minify
    ./tailwindcss --input styles/profile.css --output static/css/profile-tailwind.css --minify
    ```
 
@@ -94,11 +95,12 @@ Projek ini dibuat untuk lomba *Software Development* **IPB Tech League 2026**.
 ## Deployment
 
 The Vercel build command in `vercel.json` runs `scripts/build-vercel.sh`
-to generate all four stylesheets before Vercel runs Django's `collectstatic`.
-For other hosts, run all four Tailwind commands in step 4 before `collectstatic`,
-including the login and registration stylesheet:
+to generate all five stylesheets before Vercel runs Django's `collectstatic`.
+For other hosts, run all five Tailwind commands in step 4 before `collectstatic`,
+including the login/registration, deal room, and profile stylesheets:
 
 ```bash
 ./tailwindcss --input styles/auth.css --output static/css/auth-tailwind.css --minify
+./tailwindcss --input styles/deals.css --output static/css/deals-tailwind.css --minify
 ./tailwindcss --input styles/profile.css --output static/css/profile-tailwind.css --minify
 ```
